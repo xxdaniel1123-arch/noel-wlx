@@ -39,6 +39,7 @@ export function createThemeFX(canvas) {
   let mode = 'compact';
   let emitT = 0;
   let elapsed = 0;
+  let dtScale = 1;
   const MAX = 620;
   const ps = [];
   const rings = [];
@@ -314,6 +315,9 @@ export function createThemeFX(canvas) {
   function update(dt, time, nextMode) {
     if (nextMode) mode = nextMode;
     dt = Math.min(Math.max(dt, 0.0001), 0.05);
+    // Keep streak lengths time-based: editing on a 120/144 Hz display (or a
+    // temporary slow frame) must not shorten or lengthen the visual trail.
+    dtScale = (1 / 60) / dt;
     elapsed += dt;
     if (!reduced) {
       emitT -= dt;
@@ -346,13 +350,13 @@ export function createThemeFX(canvas) {
     for (let i = sweeps.length - 1; i >= 0; i--) { const s = sweeps[i]; s.age += dt; if (s.age >= s.life) sweeps.splice(i, 1); }
   }
 
-  function drawHeart(x, y, s, rot, col, alpha, glow) {
+  function drawHeartLegacy(x, y, s, rot, col, alpha, glow) {
     ctx.save(); ctx.translate(x, y); ctx.rotate(rot || 0); ctx.scale(s / 10, s / 10);
     ctx.fillStyle = col; ctx.globalAlpha = alpha; ctx.shadowColor = col; ctx.shadowBlur = glow || 12;
     ctx.beginPath(); ctx.moveTo(0, 4.5); ctx.bezierCurveTo(-10, -3, -6.5, -9.5, 0, -4.5); ctx.bezierCurveTo(6.5, -9.5, 10, -3, 0, 4.5); ctx.closePath(); ctx.fill();
     ctx.restore();
   }
-  function drawPetal(p, s, alpha) {
+  function drawPetalLegacy(p, s, alpha) {
     ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot || 0); ctx.scale(1, .72 + .22 * Math.sin((p.rot || 0) * 1.4));
     ctx.fillStyle = p.col; ctx.globalAlpha = alpha; ctx.shadowColor = p.col; ctx.shadowBlur = p.glow || 10;
     ctx.beginPath(); ctx.moveTo(0, -s); ctx.bezierCurveTo(s * .95, -s * .55, s * .78, s * .55, 0, s); ctx.bezierCurveTo(-s * .78, s * .55, -s * .95, -s * .55, 0, -s); ctx.fill();
@@ -360,19 +364,19 @@ export function createThemeFX(canvas) {
     ctx.beginPath(); ctx.ellipse(-s * .14, -s * .08, s * .2, s * .55, .24, 0, TAU); ctx.fill();
     ctx.restore();
   }
-  function drawFlake(x, y, s, rot, col, alpha, glow) {
+  function drawFlakeLegacy(x, y, s, rot, col, alpha, glow) {
     ctx.save(); ctx.translate(x, y); ctx.rotate(rot || 0); ctx.globalAlpha = alpha; ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = Math.max(.8, s * .22); ctx.lineCap = 'round'; ctx.shadowColor = col; ctx.shadowBlur = glow || 12;
     for (let i = 0; i < 3; i++) { ctx.rotate(Math.PI / 3); ctx.beginPath(); ctx.moveTo(0, -s); ctx.lineTo(0, s); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, -s * .58); ctx.lineTo(-s * .3, -s * .86); ctx.moveTo(0, -s * .58); ctx.lineTo(s * .3, -s * .86); ctx.stroke(); }
     ctx.beginPath(); ctx.arc(0, 0, s * .19, 0, TAU); ctx.fill(); ctx.restore();
   }
-  function drawStar(x, y, s, rot, col, alpha, glow) {
+  function drawStarLegacy(x, y, s, rot, col, alpha, glow) {
     ctx.save(); ctx.translate(x, y); ctx.rotate(rot || 0); ctx.globalAlpha = alpha; ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = glow || 14;
     ctx.beginPath();
     for (let i = 0; i < 8; i++) { const r = i % 2 ? s * .27 : s; const a = i * Math.PI / 4; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
     ctx.closePath(); ctx.fill(); ctx.restore();
   }
 
-  function render() {
+  function renderLegacy() {
     ctx.clearRect(0, 0, W, H);
     if (reduced) return;
     // rings first (soft glow behind the particles)
@@ -441,6 +445,192 @@ export function createThemeFX(canvas) {
       }
     }
     ctx.globalAlpha = 1; ctx.shadowBlur = 0; ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // ── pre-rendered sprites ────────────────────────────────────────────────
+  // Canvas shadowBlur and per-particle gradients are very expensive while
+  // particles move. Paint each tiny visual once into an offscreen texture;
+  // the frame loop only blits cached bitmaps.
+  const sprites = new Map();
+  const cachedSprite = (key, build) => {
+    let s = sprites.get(key);
+    if (!s) { s = build(); sprites.set(key, s); }
+    return s;
+  };
+  function makeSprite(w, h) {
+    const c = document.createElement('canvas'); c.width = Math.ceil(w); c.height = Math.ceil(h);
+    return [c, c.getContext('2d')];
+  }
+  function glowSprite(col) {
+    return cachedSprite('glow|' + col, () => {
+      const [c, g] = makeSprite(96, 96);
+      const gr = g.createRadialGradient(48, 48, 0, 48, 48, 48);
+      gr.addColorStop(0, rgba(col, 1)); gr.addColorStop(.12, rgba(col, 1));
+      gr.addColorStop(.25, rgba(col, .58)); gr.addColorStop(.52, rgba(col, .19)); gr.addColorStop(1, rgba(col, 0));
+      g.fillStyle = gr; g.fillRect(0, 0, 96, 96);
+      return { cv: c };
+    });
+  }
+  function petalSprite(col, glow) {
+    const gb = clamp(Math.round((glow == null ? 10 : glow) / 2) * 2, 6, 20);
+    return cachedSprite('petal|' + col + '|' + gb, () => {
+      const ref = 28, half = ref + gb * 2.2 + 5, [c, g] = makeSprite(half * 2 + 1, half * 2 + 1), o = c.width / 2;
+      g.save(); g.translate(o, o); g.fillStyle = col; g.shadowColor = col; g.shadowBlur = gb;
+      g.beginPath(); g.moveTo(0, -ref); g.bezierCurveTo(ref * .95, -ref * .55, ref * .78, ref * .55, 0, ref); g.bezierCurveTo(-ref * .78, ref * .55, -ref * .95, -ref * .55, 0, -ref); g.fill();
+      g.shadowColor = 'transparent'; g.shadowBlur = 0; g.globalAlpha = .55; g.fillStyle = '#ffffff';
+      g.beginPath(); g.ellipse(-ref * .14, -ref * .08, ref * .2, ref * .55, .24, 0, TAU); g.fill(); g.restore();
+      return { cv: c, half: o };
+    });
+  }
+  function heartSprite(col, glow) {
+    const gb = clamp(Math.round((glow == null ? 18 : glow) / 2) * 2, 6, 44);
+    return cachedSprite('heart|' + col + '|' + gb, () => {
+      const ref = 24, half = ref + gb * 2.15 + 6, [c, g] = makeSprite(half * 2 + 1, half * 2 + 1), o = c.width / 2, f = ref / 10;
+      g.save(); g.translate(o, o); g.fillStyle = col; g.shadowColor = col; g.shadowBlur = gb;
+      g.beginPath(); g.moveTo(0, 4.5 * f); g.bezierCurveTo(-10 * f, -3 * f, -6.5 * f, -9.5 * f, 0, -4.5 * f); g.bezierCurveTo(6.5 * f, -9.5 * f, 10 * f, -3 * f, 0, 4.5 * f); g.closePath(); g.fill(); g.restore();
+      return { cv: c, half: o };
+    });
+  }
+  function flakeSprite(col, glow) {
+    const gb = clamp(Math.round((glow == null ? 12 : glow) / 2) * 2, 6, 22);
+    return cachedSprite('flake|' + col + '|' + gb, () => {
+      const ref = 24, half = ref + gb * 2.2 + 8, [c, g] = makeSprite(half * 2 + 1, half * 2 + 1), o = c.width / 2;
+      g.save(); g.translate(o, o); g.strokeStyle = col; g.fillStyle = col; g.lineWidth = Math.max(.8, ref * .22); g.lineCap = 'round'; g.shadowColor = col; g.shadowBlur = gb;
+      for (let i = 0; i < 3; i++) { g.rotate(Math.PI / 3); g.beginPath(); g.moveTo(0, -ref); g.lineTo(0, ref); g.stroke(); g.beginPath(); g.moveTo(0, -ref * .58); g.lineTo(-ref * .3, -ref * .86); g.moveTo(0, -ref * .58); g.lineTo(ref * .3, -ref * .86); g.stroke(); }
+      g.beginPath(); g.arc(0, 0, ref * .19, 0, TAU); g.fill(); g.restore();
+      return { cv: c, half: o };
+    });
+  }
+  function starSprite(col, glow) {
+    const gb = clamp(Math.round((glow == null ? 16 : glow) / 2) * 2, 6, 22);
+    return cachedSprite('star|' + col + '|' + gb, () => {
+      const ref = 20, half = ref + gb * 2.2 + 6, [c, g] = makeSprite(half * 2 + 1, half * 2 + 1), o = c.width / 2;
+      g.save(); g.translate(o, o); g.fillStyle = col; g.shadowColor = col; g.shadowBlur = gb; g.beginPath();
+      for (let i = 0; i < 8; i++) { const r = i % 2 ? ref * .27 : ref, a = i * Math.PI / 4; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+      g.closePath(); g.fill(); g.restore();
+      return { cv: c, half: o };
+    });
+  }
+  function bokehSprite(col) {
+    return cachedSprite('bokeh|' + col, () => {
+      const [c, g] = makeSprite(128, 128);
+      const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+      gr.addColorStop(0, rgba(col, .95)); gr.addColorStop(.26, rgba(col, .62)); gr.addColorStop(.62, rgba(col, .24)); gr.addColorStop(1, rgba(col, 0));
+      g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+      return { cv: c };
+    });
+  }
+  function streakSprite(col, glow) {
+    const gb = Math.max(8, Math.round((glow == null ? 14 : glow) / 2) * 2);
+    return cachedSprite('streak|' + col + '|' + gb, () => {
+      // Short natural-length texture. The frame loop rotates and stretches this
+      // bitmap instead of creating a gradient & blurred stroke for every meteor.
+      const len = 48, thick = 1.8, pad = Math.ceil(gb * 2.4 + thick + 7), h = Math.ceil(thick + gb * 4.8 + 12);
+      const [c, g] = makeSprite(len + pad * 2, h), cy = h / 2;
+      const gr = g.createLinearGradient(pad, cy, pad + len, cy);
+      gr.addColorStop(0, rgba(col, 0)); gr.addColorStop(1, rgba(col, 1));
+      g.strokeStyle = gr; g.lineWidth = thick; g.lineCap = 'round'; g.shadowColor = col; g.shadowBlur = gb;
+      g.beginPath(); g.moveTo(pad, cy); g.lineTo(pad + len, cy); g.stroke();
+      return { cv: c, head: pad + len, cy, w: c.width, h: c.height, len };
+    });
+  }
+
+  function render() {
+    ctx.globalAlpha = 1; ctx.shadowBlur = 0; ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, W, H);
+    if (reduced) return;
+    // rings: soft triple-stroke glow, no per-frame shadow filter
+    ctx.globalCompositeOperation = 'lighter';
+    for (const r of rings) {
+      const t = clamp(r.age / r.life, 0, 1), e = 1 - Math.pow(1 - t, 2.1);
+      const rr = r.r0 + (r.r1 - r.r0) * e, a = Math.sin(Math.min(1, t * 2.8) * Math.PI / 2) * Math.pow(1 - t, 1.25) * r.alpha;
+      if (a <= 0.002 || rr <= 0) continue;
+      const lw = r.width * (.7 + .5 * (1 - t));
+      ctx.save(); ctx.beginPath(); ctx.ellipse(r.x, r.y, rr, rr * r.ellipse, 0, 0, TAU);
+      ctx.lineWidth = lw * 5.2; ctx.strokeStyle = rgba(r.col, Math.max(0, a * .16)); ctx.stroke();
+      ctx.lineWidth = lw * 2.4; ctx.strokeStyle = rgba(r.col, Math.max(0, a * .32)); ctx.stroke();
+      ctx.lineWidth = lw; ctx.strokeStyle = rgba(r.col, Math.max(0, a)); ctx.stroke();
+      ctx.restore();
+    }
+    // sweeping ribbons for swipe gestures
+    for (const s of sweeps) {
+      const t = clamp(s.age / s.life, 0, 1), fade = Math.sin(Math.PI * t);
+      const dir = s.dir, head = dir > 0 ? -W * .12 + t * W * 1.28 : W * 1.12 - t * W * 1.28;
+      const tail = head - dir * W * .48;
+      if (fade <= 0.01) continue;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      if (s.kind === 'aurora') {
+        const cols = s.alt ? ['#b4a7ff', '#ecd7ff'] : ['#6dffe5', '#78dcff', '#c4b5ff'];
+        for (let j = 0; j < cols.length; j++) {
+          const yy = H * (.42 + (s.alt ? .07 : 0) + j * (s.alt ? -.018 : .017));
+          const lw = (s.alt ? 2.2 : 3.2) * (1 - j * .22) * u();
+          const ga = fade * (s.alt ? .55 : .74) * (1 - j * .21);
+          ctx.strokeStyle = cols[j]; ctx.beginPath();
+          for (let k = 0; k <= 28; k++) { const x = tail + (head - tail) * k / 28; const y = yy + Math.sin((x / W) * 8.4 + s.phase + j * 1.5 + t * 5) * (s.alt ? 16 : 24) * Math.sin(k / 28 * Math.PI); if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+          ctx.globalAlpha = ga * .14; ctx.lineWidth = lw * 7; ctx.stroke();
+          ctx.globalAlpha = ga * .30; ctx.lineWidth = lw * 3; ctx.stroke();
+          ctx.globalAlpha = ga; ctx.lineWidth = lw; ctx.stroke();
+        }
+      } else if (s.kind === 'pine') {
+        for (let j = 0; j < 3; j++) {
+          const yy = H * (.44 + (j - 1) * .055), lw = (j === 1 ? 5 : 2.4) * u();
+          const ga = fade * (j === 1 ? .26 : .48);
+          ctx.strokeStyle = ['#ffe3a1', '#ffc970', '#fff1cd'][j]; ctx.beginPath();
+          for (let k = 0; k <= 30; k++) { const x = tail + (head - tail) * k / 30; const y = yy + Math.sin((x / W) * 10 + s.phase + j * 2.1 + t * 4) * 22 * Math.sin(k / 30 * Math.PI); if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+          ctx.globalAlpha = ga * .16; ctx.lineWidth = lw * 6; ctx.stroke();
+          ctx.globalAlpha = ga * .32; ctx.lineWidth = lw * 2.6; ctx.stroke();
+          ctx.globalAlpha = ga; ctx.lineWidth = lw; ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+    // particles — every visual is a cached bitmap blit
+    for (const p of ps) {
+      const remain = p.life - p.age;
+      const alpha = (p.alpha == null ? 1 : p.alpha) * Math.min(1, p.age / .08) * Math.min(1, remain / .35);
+      if (alpha <= 0.002) continue;
+      let size = p.size || 4;
+      if (p.shrink) size *= Math.max(.08, 1 - (p.age / p.life) * .86);
+      const rot = p.rot || 0;
+      if (p.kind === 'petal') {
+        const spr = petalSprite(p.col, p.glow), ss = size * (p.shrink ? 1 : .88 + .1 * Math.sin(elapsed * 2 + rot));
+        ctx.save(); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = alpha;
+        ctx.translate(p.x, p.y); ctx.rotate(rot); ctx.scale(ss / 28, (ss / 28) * (.72 + .22 * Math.sin(rot * 1.4)));
+        ctx.drawImage(spr.cv, -spr.half, -spr.half); ctx.restore();
+      } else if (p.kind === 'heart') {
+        const spr = heartSprite(p.col, p.glow);
+        ctx.save(); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = alpha;
+        ctx.translate(p.x, p.y); ctx.rotate(rot); ctx.scale(size / 24, size / 24);
+        ctx.drawImage(spr.cv, -spr.half, -spr.half); ctx.restore();
+      } else if (p.kind === 'spark') {
+        const spr = glowSprite(p.col), r = size + (p.glow == null ? 12 : p.glow) * 2.15;
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = alpha;
+        ctx.drawImage(spr.cv, p.x - r, p.y - r, r * 2, r * 2); ctx.restore();
+      } else if (p.kind === 'flake') {
+        const spr = flakeSprite(p.col, p.glow);
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = alpha;
+        ctx.translate(p.x, p.y); ctx.rotate(rot); ctx.scale(size / 24, size / 24);
+        ctx.drawImage(spr.cv, -spr.half, -spr.half); ctx.restore();
+      } else if (p.kind === 'star') {
+        const spr = starSprite(p.col, p.glow);
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = alpha;
+        ctx.translate(p.x, p.y); ctx.rotate(rot); ctx.scale(size / 20, size / 20);
+        ctx.drawImage(spr.cv, -spr.half, -spr.half); ctx.restore();
+      } else if (p.kind === 'streak') {
+        const dx = p.x - (p.prevX == null ? p.x - (p.vx || 0) * .016 : p.prevX), dy = p.y - (p.prevY == null ? p.y - (p.vy || 0) * .016 : p.prevY);
+        const len = Math.hypot(dx, dy) * (p.trail || 3) * dtScale;
+        if (len < .05 || p.col == null) continue;
+        const spr = streakSprite(p.col, p.glow), sx = len / spr.len, sy = Math.max(.65, size / 1.8);
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = alpha;
+        ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(dy, dx));
+        ctx.drawImage(spr.cv, -spr.head * sx, -spr.cy * sy, spr.w * sx, spr.h * sy); ctx.restore();
+      } else if (p.kind === 'bokeh') {
+        const spr = bokehSprite(p.col), flick = .78 + .22 * Math.sin(elapsed * 7 + (p.phase || 0));
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = alpha * flick;
+        ctx.drawImage(spr.cv, p.x - size, p.y - size, size * 2, size * 2); ctx.restore();
+      }
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
 
   function setTheme(next) { theme = next === 'rose' || next === 'pine' ? next : 'aurora'; }

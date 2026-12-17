@@ -29,14 +29,11 @@
   </div>
   <canvas id="evergreenCanvas" aria-hidden="true"></canvas>
   <canvas id="scene" aria-label="互动粒子圣诞树"></canvas>
+  <canvas id="fxCanvas" aria-hidden="true"></canvas>
 
   <!-- ───────── Top bar ───────── -->
   <header id="topbar" class="topbar">
-    <div class="brand">
-      <span class="brand-star" aria-hidden="true">✦</span>
-      <span class="brand-en">NOEL</span>
-      <span class="brand-cn">wlx 的星愿圣诞</span>
-    </div>
+    <div class="topbar-spacer" aria-hidden="true"></div>
     <div class="tagline">A Little Magic, A Lot of Memories.</div>
     <div class="top-right">
       <button class="pill ghost" id="btnHelp" type="button" title="玩法与隐私说明">？ 玩法</button>
@@ -81,6 +78,7 @@
   <div id="toast" role="status" aria-live="polite"></div>
 
   <!-- ───────── Intro skip ───────── -->
+  <div id="introWhisper" class="intro-whisper" aria-hidden="true"></div>
   <button id="introSkip" class="intro-skip" type="button">跳过开场 <span aria-hidden="true">›</span></button>
 
   <!-- ───────── Bottom gesture guide ───────── -->
@@ -121,6 +119,7 @@
     <div class="theme-switch" id="themeSwitch" role="group" aria-label="配色主题">
       <button type="button" data-theme="rose">玫瑰星河</button>
       <button type="button" data-theme="aurora" class="active">极光烟花</button>
+      <button type="button" data-theme="pine">松雪鎏金</button>
     </div>
     <button id="uploadBtn" class="upload-btn" type="button" title="上传你自己的照片（JPG / PNG / WebP，可多选）">
       <span class="up-ico" aria-hidden="true">▧</span>
@@ -161,6 +160,7 @@
       <div class="eyebrow">HOW TO PLAY</div>
       <h2 id="helpTitle">隔空点亮 wlx 的<span class="hl">星愿圣诞树</span></h2>
       <p class="lead">把一只手自然地举到摄像头前（保持 50–70 cm 距离，光线充足更好）。镜头自动识别 6 种手势，屏幕左下角会实时显示识别结果——就像参考里的「左下角」，那是整个魔法的手势开关。</p>
+      <p class="lead theme-lead"><b>三种画风，各有魔法：</b><span class="t-rose">玫瑰星河</span>里花瓣随掌心盛开，<span class="t-aurora">极光烟花</span>里星屑化作极光与焰火，<span class="t-pine">松雪鎏金</span>里实体松树披着暖金灯火、随你转动——同一个手势，三场不同的梦。</p>
       <div class="help-grid">
         <div class="help-cell"><span class="hc-ico">🖐</span><div><b>张开手掌</b><small>展开星河（Open palm）</small></div></div>
         <div class="help-cell"><span class="hc-ico">✊</span><div><b>握拳</b><small>收拢成树（Fist）</small></div></div>

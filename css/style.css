@@ -147,6 +147,7 @@ body[data-mode="greeting"] .greet-light { opacity: 1; }
   pointer-events: none;
   text-shadow: 0 2px 14px rgba(0, 8, 14, .55);
 }
+.topbar-spacer { min-width: 0; }
 .brand { display: flex; align-items: center; gap: 10px; min-width: 0; white-space: nowrap; }
 .brand-star { color: var(--gold); font-size: 20px; line-height: 1; text-shadow: 0 0 16px rgba(255, 215, 140, .65); transform: translateY(-1px); }
 .brand-en { font-family: var(--font-serif); font-weight: 600; font-size: clamp(16px, 1.3vw, 22px); letter-spacing: .32em; color: #f7f0de; }
@@ -731,4 +732,69 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   .aurora, .cam-idle-glyph { animation: none !important; }
   * { scroll-behavior: auto !important; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   ✦ 三画风 · 星笔描愿
+   aurora · 极光烟花   rose · 玫瑰星河   pine · 松雪鎏金
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* 主题手势的 Canvas2D 流光层：在 WebGL 之上、文字与控件之下 */
+#fxCanvas {
+  position: fixed; inset: 0; z-index: 3;
+  width: 100vw; height: 100vh; display: block; pointer-events: none;
+}
+.script-title { z-index: 4; }
+
+/* 松雪鎏金：把青蓝极夜轻轻烤成香槟金与松绿色 */
+html[data-theme="pine"] #sky { filter: hue-rotate(-40deg) saturate(1.16) brightness(1.07); }
+html[data-theme="pine"] .vignette { opacity: .86; }
+html[data-theme="pine"] .theme-switch button.active {
+  color: #fff4d5; background: rgba(246, 190, 96, .19);
+  box-shadow: inset 0 0 0 1px rgba(246, 206, 126, .52);
+}
+html[data-theme="rose"] .theme-switch button[data-theme="rose"].active {
+  color: #fff1f5; background: rgba(244, 158, 191, .17);
+  box-shadow: inset 0 0 0 1px rgba(248, 184, 209, .42);
+}
+html[data-theme="aurora"] .theme-switch button[data-theme="aurora"].active {
+  color: #fff8e8; background: rgba(132, 228, 225, .15);
+  box-shadow: inset 0 0 0 1px rgba(160, 236, 232, .34);
+}
+
+/* 三画风说明（玩法弹层） */
+.theme-lead {
+  margin-top: -4px !important; font-size: 12.5px !important; line-height: 1.7 !important;
+  color: var(--ink-soft) !important;
+}
+.theme-lead b { color: var(--gold); font-weight: 600; }
+.theme-lead .t-rose, .theme-lead .t-aurora, .theme-lead .t-pine { font-weight: 600; letter-spacing: .04em; white-space: nowrap; }
+.theme-lead .t-rose { color: #ffbdd3; }
+.theme-lead .t-aurora { color: #b9efff; }
+.theme-lead .t-pine { color: #ffda94; }
+
+/* 开场章节小语（随「星笔描愿」三幕淡入淡出） */
+.intro-whisper {
+  position: fixed; left: 50%; bottom: clamp(70px, 8.6vh, 96px); z-index: 6;
+  transform: translate(-50%, 8px); opacity: 0; pointer-events: none;
+  font-family: var(--font-cn); font-size: clamp(12px, 1.05vw, 17px);
+  letter-spacing: .34em; white-space: nowrap;
+  color: rgba(250, 241, 218, .88);
+  text-shadow: 0 0 24px rgba(255, 220, 150, .44), 0 2px 16px rgba(0, 0, 0, .68);
+  transition: opacity .7s ease, transform .7s ease;
+}
+.intro-whisper.show { opacity: 1; transform: translate(-50%, 0); }
+body:not([data-mode="intro"]) .intro-whisper { opacity: 0 !important; }
+
+@media (max-width: 900px) {
+  .theme-switch button { letter-spacing: .03em; padding: 0 2px; }
+}
+@media (max-width: 640px) {
+  .intro-whisper {
+    bottom: 118px; font-size: 11px; letter-spacing: .24em;
+    padding: 6px 13px; border-radius: 999px;
+    background: rgba(4, 18, 25, .42); border: 1px solid rgba(196, 230, 226, .10);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  }
+  .theme-lead { font-size: 11.5px !important; line-height: 1.65 !important; }
 }

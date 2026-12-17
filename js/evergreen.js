@@ -419,9 +419,8 @@ export function createEvergreen(canvas, opts = {}) {
   const glints = new THREE.Points(groundGlintGeo, glintMat); glints.frustumCulled = false; glints.renderOrder = 3; tree.add(glints);
 
   let strength = 0, target = 0, lastTime = 0;
-  let lastTheme = 'aurora';
-  const tintA = new THREE.Color(1.0, 1.0, 1.0), tintB = new THREE.Color(1.0, 0.85, 0.91);
-  const themeMix = { v: 0 };
+  let roseMix = 0, pineMix = 0, pineTurn = 0;
+  const mix3 = (base, rose, pine, rm, pm) => base.map((v, i) => v + (rose[i] - v) * rm + (pine[i] - v) * pm);
 
   function resize(w, h, dpr) {
     renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
@@ -435,6 +434,7 @@ export function createEvergreen(canvas, opts = {}) {
     let t = 1;
     if (state.mode === 'greeting') t = 0;
     else if (state.introT != null) t = smooth(5.2, 7.35, state.introT);
+    else if (state.theme === 'pine') t = 1;             // 松雪鎏金：实体树是主角，收拢成树、银河盛放、记忆、祝福都保留它
     else t = 1 - smooth(0.015, 0.44, state.expansion);
     target = t;
     const rate = t < strength ? 4.2 : (state.introT != null ? 3.0 : 5.0);
@@ -442,18 +442,26 @@ export function createEvergreen(canvas, opts = {}) {
     if (strength < 0.0012) strength = 0; if (strength > 0.9988) strength = 1;
     if (canvas.style.opacity !== String(strength)) canvas.style.opacity = String(strength);
     if (strength <= 0.002) return;
+    // ── 三画风灯光 ────────────────────────────────────────────────
+    // aurora: 冷蓝主光 + 翡翠轮廓光；rose: 腮红粉；pine: 鎏金主光 + 暖烛光。
+    const rmT = state.theme === 'rose' ? 1 : 0, pmT = state.theme === 'pine' ? 1 : 0;
+    roseMix += (rmT - roseMix) * (1 - Math.exp(-dt * 2.6));
+    pineMix += (pmT - pineMix) * (1 - Math.exp(-dt * 2.6));
+    const K = mix3([0.78, 0.89, 1.0], [1.0, 0.72, 0.85], [1.0, 0.86, 0.61], roseMix, pineMix);
+    const R = mix3([0.38, 0.88, 0.72], [0.95, 0.46, 0.76], [0.55, 0.95, 0.60], roseMix, pineMix);
+    const W = mix3([1.0, 0.73, 0.45], [1.0, 0.56, 0.60], [1.0, 0.60, 0.24], roseMix, pineMix);
+    const S = mix3([1.0, 1.0, 1.0], [1.0, 0.87, 0.94], [0.94, 0.86, 0.70], roseMix, pineMix);
+    key.color.setRGB(K[0], K[1], K[2]);
+    rim.color.setRGB(R[0], R[1], R[2]);
+    warm.color.setRGB(W[0], W[1], W[2]);
+    snowMat.color.setRGB(S[0], S[1], S[2]);
+    // 松雪鎏金：树会随「手背翻转」/银河盛放加速旋转，其余主题不改朝向。
+    if (state.introT == null) pineTurn += dt * state.spin * (state.mode === 'galaxy' ? 0.42 : 0.145) * pineMix;
     // gentle organic sway and breathing
+    tree.rotation.y = pineTurn;
     tree.rotation.z = Math.sin(time * 0.31) * 0.010 + Math.sin(time * 0.19 + 1.0) * 0.006;
     tree.scale.setScalar(1 + 0.006 * Math.sin(time * 0.86));
     lightsMat.uniforms.uTime.value = time; glintMat.uniforms.uTime.value = time;
-    // theme: rose shifts the key light and warm bulbs toward blush; shape stays evergreen
-    const rose = state.theme === 'rose';
-    themeMix.v += ((rose ? 1 : 0) - themeMix.v) * (1 - Math.exp(-dt * 2.6));
-    key.color.setRGB(lerp(0.78, 1.0, themeMix.v), lerp(0.89, 0.72, themeMix.v), lerp(1.0, 0.85, themeMix.v));
-    rim.color.setRGB(lerp(0.38, 0.95, themeMix.v), lerp(0.88, 0.46, themeMix.v), lerp(0.72, 0.76, themeMix.v));
-    warm.color.setRGB(lerp(1.0, 1.0, themeMix.v), lerp(0.73, 0.56, themeMix.v), lerp(0.45, 0.60, themeMix.v));
-    // snow glow gently follows theme
-    snowMat.color.setRGB(lerp(1, 1.0, themeMix.v), lerp(1, 0.87, themeMix.v), lerp(1, 0.94, themeMix.v));
   }
 
   function render(mainCamera) {

@@ -7,6 +7,7 @@ import { createTreeScene } from './tree.js';
 import { GestureController, GESTURE_TEXT, classifyLandmarks } from './gesture.js';
 import { Soundscape } from './audio.js';
 import { getDeviceProfile, getFraming, applyDeviceProfile } from './device.js';
+import { createThemeFX } from './theme-fx.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -192,6 +193,7 @@ const camProgressFill = $('camProgressFill');
 const gestureChip = $('gestureChip');
 const scriptTitle = $('scriptTitle');
 const scriptSpan = $('scriptTitleSpan');
+const introWhisper = $('introWhisper');
 const wishOverlay = $('wishOverlay');
 const wishCards = $('wishCards');
 const wishText = $('wishText');
@@ -228,7 +230,8 @@ try {
   showToast('这个浏览器没能开启 WebGL，请换用最新版 Chrome / Edge 并开启硬件加速。', 8000);
   throw err;
 }
-window.__NOEL__ = { tree, App, classifyLandmarks };
+const themeFX = createThemeFX($('fxCanvas'));
+window.__NOEL__ = { tree, App, classifyLandmarks, themeFX };
 
 // One shared classification for CSS, diagnostics and the WebGL framing.
 function syncDeviceProfile() {
@@ -527,6 +530,9 @@ function handleGesture(name, info = {}) {
   } else if (name === 'SWIPE') {
     handleSwipe(info.dir || 1);
   }
+  // 同一手势，在三种画风里给出不同的立体回响与屏幕流光。
+  if (themeFX) themeFX.gesture(name, { dir: info.dir || 1 });
+  if (tree && tree.playThemeGesture) tree.playThemeGesture(name, { dir: info.dir || 1 });
 }
 
 // ───────────────────────────── camera UI + gesture callbacks ─────────────────────────────
@@ -737,10 +743,13 @@ function setTitleClip(p) {
   scriptTitle.classList.toggle('visible', true);
 }
 function updateIntroUI(t) {
-  const p = clamp((t - 5.35) / 1.95, 0, 1);
+  const p = clamp((t - 5.65) / 1.85, 0, 1);
   // smoother handwriting reveal curve
   const pe = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
   setTitleClip(pe);
+  const line = t < 2.38 ? '✦ 一颗星，写下今夜的愿望' : (t < 5.15 ? '星屑成环，随风盘旋而落' : '松枝接住了星光');
+  if (introWhisper.textContent !== line) introWhisper.textContent = line;
+  introWhisper.classList.toggle('show', t > 0.45 && t < 6.15);
 }
 function enterIntro() {
   App.mode = 'intro'; App.introT = 0; App.introStart = performance.now();
@@ -752,6 +761,7 @@ function enterIntro() {
   document.body.classList.remove('intro-done');
   tree.setTheme(App.theme);
   tree.resetIntro();
+  if (themeFX) themeFX.clear();
   tree.state.memoryZoom = 1;
   wishText.classList.remove('in');
   scriptSpan.style.clipPath = 'inset(-30% 100% -30% 0)';
@@ -781,17 +791,35 @@ function finishIntro(skipped = false) {
 
 // ───────────────────────────── theme / sound / fullscreen ─────────────────────────────
 function setTheme(theme) {
-  App.theme = theme === 'rose' ? 'rose' : 'aurora';
+  App.theme = theme === 'rose' || theme === 'pine' ? theme : 'aurora';
   document.documentElement.dataset.theme = App.theme;
   tree.setTheme(App.theme);
+  if (themeFX) themeFX.setTheme(App.theme);
   themeSwitch.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.theme === App.theme));
+  const guideCopy = {
+    rose: { open: '玫瑰盛放', fist: '花苞收拢', back: '花瓣旋舞', v: '心愿成心', pinch: '花瓣贺卡', swipe: '花瓣随风' },
+    aurora: { open: '星河盛放', fist: '收拢成树', back: '极光旋雪', v: '打开 / 切换祝福', pinch: '提取一张记忆', swipe: '切换一张照片' },
+    pine: { open: '松枝金绽', fist: '落雪归根', back: '金铃旋舞', v: '烛愿升空', pinch: '星屑礼物', swipe: '流金雪暴' }
+  };
+  document.querySelectorAll('.guide-item').forEach(btn => {
+    const small = btn.querySelector('.g-text small');
+    const text = guideCopy[App.theme][btn.dataset.act];
+    if (small && text && small.textContent !== text) small.textContent = text;
+  });
   try { localStorage.setItem('noel-theme-wlx', App.theme); } catch (_) {}
 }
 themeSwitch.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-theme]');
   if (!b || b.dataset.theme === App.theme) return;
   setTheme(b.dataset.theme);
-  showToast(b.dataset.theme === 'rose' ? '🌹 玫瑰星河 · 已换上粉色极光' : '❄ 极光烟花 · 已换回冰蓝极光', 1800);
+  const themeCopy = {
+    rose: '🌹 玫瑰星河 · 花瓣与粉樱星河已换上',
+    pine: '🌟 松雪鎏金 · 实体松树披上暖金灯火与星雪',
+    aurora: '❄ 极光烟花 · 已换回冰蓝极光与焰火'
+  };
+  showToast(themeCopy[App.theme], 2200);
+  if (themeFX) themeFX.gesture('THEME', { dir: 1 });
+  if (tree && tree.playThemeGesture) tree.playThemeGesture('THEME', { dir: 1 });
   sound.chime('swipe');
 });
 
@@ -961,6 +989,7 @@ window.addEventListener('keydown', (e) => {
   else if (lower === 's') { btnSound.click(); }
   else if (lower === 'h' || key === '?') { openHelp(); }
   else if (lower === 'f') { toggleFullscreen(); }
+  else if (lower === 't') { const order = ['rose', 'aurora', 'pine']; const next = order[(order.indexOf(App.theme) + 1) % order.length]; const btn = themeSwitch.querySelector(`button[data-theme="${next}"]`); if (btn) btn.click(); }
   else if (key === '1') handleGesture('OPEN_PALM', { manual: true });
   else if (key === '2') handleGesture('FIST', { manual: true });
   else if (key === '3') handleGesture('BACK', { manual: true });
@@ -1009,7 +1038,9 @@ function frame(now) {
   }
   tree.update(time, dt);
   updateHud();
+  if (themeFX) themeFX.update(dt, time, App.mode);
   tree.render();
+  if (themeFX) themeFX.render();
 }
 
 // restore uploaded photos (async) then start the film

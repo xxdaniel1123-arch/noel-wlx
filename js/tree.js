@@ -361,6 +361,7 @@ export function createTreeScene(canvas, options = {}) {
   const themeTintTarget = new THREE.Color(1, 1, 1);
   const ROSE_TINT = new THREE.Color(1.26, 0.56, 1.08);
   const AURORA_TINT = new THREE.Color(1, 1, 1);
+  const PINE_TINT = new THREE.Color(1.30, 1.04, 0.70);
 
   // ── atmosphere: snow + background stars ────────────────────────────────
   function createSnow() {
@@ -744,16 +745,36 @@ export function createTreeScene(canvas, options = {}) {
     palette: [[0.72, 0.92, 1.0], [0.92, 0.98, 1.0], [0.58, 0.80, 1.0], [0.80, 1.0, 0.97], [0.85, 0.82, 1.0]]
   });
 
-  const flightCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-6.6, 2.35, 0.5), new THREE.Vector3(-4.7, 2.9, 0.4), new THREE.Vector3(-3.3, 2.0, 0.3),
-    new THREE.Vector3(-2.45, 0.65, 0.2), new THREE.Vector3(-2.95, -0.7, 0.2), new THREE.Vector3(-1.45, -1.05, 0.25),
-    new THREE.Vector3(0.3, -0.35, 0.3), new THREE.Vector3(1.35, 0.65, 0.25), new THREE.Vector3(0.72, 1.38, 0.2),
-    new THREE.Vector3(0.0, heartXY(0).y, 0.15)
-  ], false, 'catmullrom', 0.5);
-  const flightTrail = buildTraceFromCurve(flightCurve, 720, {
-    thickness: 0.03, size: 0.7,
-    palette: [[0.7, 0.9, 1.0], [1, 1, 1], [0.8, 0.9, 1.0]]
+  // ✦ NOEL 原创开场「星笔描愿」
+  // 第一幕：一颗星用金色星尘画出一枚五角星；
+  // 第二幕：星笔散作星环与星尘，盘旋降下，掠出一圈光的螺旋；
+  // 第三幕：金尘落地成松，实体圣诞树从星屑里显形。
+  const introStarPts = [];
+  const STAR_OUTER = 3.02, STAR_INNER = 1.25;
+  for (let k = 0; k < 10; k++) {
+    const a = -Math.PI / 2 + k * Math.PI / 5;
+    const rr = (k % 2 === 0 ? STAR_OUTER : STAR_INNER) * (1 - 0.018 * k / 10);
+    introStarPts.push(new THREE.Vector3(Math.cos(a) * rr, Math.sin(a) * rr * 0.84 + 0.44, 0.12 * Math.sin(k * 1.7)));
+  }
+  const flightCurve = new THREE.CatmullRomCurve3(introStarPts, true, 'catmullrom', 0.32);
+  const flightTrail = buildTraceFromCurve(flightCurve, 2100, {
+    thickness: 0.048, size: 0.86,
+    palette: [[1.0, 0.95, 0.8], [1.0, 0.82, 0.5], [0.82, 0.95, 1.0], [0.68, 0.9, 1.0], [1.0, 0.9, 0.63]]
   });
+
+  const ascPts = [];
+  for (let i = 0; i <= 22; i++) {
+    const t = i / 22;
+    const ang = Math.PI * 0.22 + t * TAU * 2.55;
+    const rr = lerp(2.42, 0.26, Math.pow(t, 0.8));
+    ascPts.push(new THREE.Vector3(Math.cos(ang) * rr, lerp(2.72, TREE_BOTTOM + 0.10, t), Math.sin(ang) * rr * 0.62));
+  }
+  const ascCurve = new THREE.CatmullRomCurve3(ascPts, false, 'catmullrom', 0.4);
+  const ascTrail = buildTraceFromCurve(ascCurve, 2600, {
+    thickness: 0.06, size: 0.94,
+    palette: [[1.0, 0.92, 0.7], [0.78, 0.95, 1.0], [0.7, 0.9, 1.0], [1.0, 0.79, 0.46]]
+  });
+  ascTrail.pts.visible = false;
   flightTrail.pts.visible = false;
 
   const flightSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: new THREE.Color(1.8, 1.9, 2.0), transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -825,9 +846,10 @@ export function createTreeScene(canvas, options = {}) {
 
   let ambientTimer = 1.2;
   function spawnAmbient() {
-    const rose = this.theme === 'rose';
-    const greeting = this.mode === 'greeting';
-    const pal = greeting ? COLOR.gold : (rose ? ROSE_PALETTE : (Math.random() < 0.5 ? GOLD_PALETTE : ['#9fe8ff', '#d8f2ff', '#ffe2a0']));
+        const rose = this.theme === 'rose';
+        const pine = this.theme === 'pine';
+        const greeting = this.mode === 'greeting';
+        const pal = greeting ? COLOR.gold : (rose ? ROSE_PALETTE : (pine ? GOLD_PALETTE : (Math.random() < 0.5 ? GOLD_PALETTE : ['#9fe8ff', '#d8f2ff', '#ffe2a0'])));
     const side = Math.random() < 0.5 ? -1 : 1;
     const x = side * (2.8 + Math.random() * 2.2);
     const y = 1.35 + Math.random() * 1.85;
@@ -884,17 +906,22 @@ export function createTreeScene(canvas, options = {}) {
   };
 
   const INTRO_BURSTS = [
-    { t: 3.02, x: 0, y: 0.35, z: 0.0, count: 2400, speed: 4.3, colors: COLOR.ice.concat(COLOR.white, COLOR.gold, COLOR.lilac), life: 2.15, gravity: 0.55, drag: 1.15, size: 0.22, ring: 0.25, spread: 0.6 },
-    { t: 3.34, x: -3.3, y: 1.62, z: -0.5, count: 820, speed: 2.5, colors: COLOR.gold, life: 1.75, gravity: 0.42, drag: 1.2, size: 0.19, ring: 0.22 },
-    { t: 3.62, x: 3.35, y: 1.15, z: -0.4, count: 820, speed: 2.6, colors: COLOR.teal, life: 1.8, gravity: 0.38, drag: 1.2, size: 0.19, ring: 0.22 },
-    { t: 4.02, x: -1.95, y: -0.85, z: -0.4, count: 560, speed: 2.05, colors: COLOR.gold, life: 1.5, gravity: 0.45, drag: 1.25, size: 0.17, ring: 0.18 },
-    { t: 4.32, x: 2.02, y: -1.02, z: -0.5, count: 560, speed: 2.15, colors: COLOR.ice, life: 1.6, gravity: 0.4, drag: 1.25, size: 0.17, ring: 0.18 },
-    { t: 8.03, x: 0, y: STAR_Y, z: 0.6, count: 260, speed: 1.25, colors: COLOR.gold.concat(COLOR.white), life: 1.35, gravity: 0.05, drag: 1.45, size: 0.19, ring: 0.0 }
+    { t: 0.12, x: 0, y: 3.0, z: 0.2, count: 90, speed: 0.85, colors: COLOR.gold.concat(COLOR.white), life: 0.9, gravity: 0.03, drag: 1.6, size: 0.16, ring: 0.0, spread: 0.06 },
+    { t: 2.30, x: 0, y: 0.38, z: 0.0, count: 1600, speed: 4.55, colors: COLOR.gold.concat(COLOR.white, COLOR.ice, COLOR.teal), life: 2.05, gravity: 0.42, drag: 1.18, size: 0.22, ring: 0.38, spread: 0.45 },
+    { t: 2.66, x: 0, y: 0.32, z: -0.1, count: 1100, speed: 3.5, colors: COLOR.lilac.concat(COLOR.teal, COLOR.gold), life: 1.95, gravity: 0.32, drag: 1.22, size: 0.19, ring: 0.5, spread: 0.38 },
+    { t: 3.10, x: -2.45, y: 1.15, z: -0.6, count: 500, speed: 2.0, colors: COLOR.gold, life: 1.65, gravity: 0.36, drag: 1.22, size: 0.18, ring: 0.25 },
+    { t: 3.44, x: 2.42, y: 0.95, z: -0.5, count: 500, speed: 2.15, colors: COLOR.teal, life: 1.7, gravity: 0.34, drag: 1.22, size: 0.18, ring: 0.25 },
+    { t: 4.22, x: -2.25, y: -0.55, z: -0.5, count: 420, speed: 1.78, colors: COLOR.lilac.concat(COLOR.white), life: 1.45, gravity: 0.34, drag: 1.25, size: 0.17, ring: 0.2 },
+    { t: 4.58, x: 2.15, y: -0.45, z: -0.4, count: 420, speed: 1.8, colors: COLOR.gold, life: 1.45, gravity: 0.32, drag: 1.25, size: 0.17, ring: 0.2 },
+    { t: 5.32, x: 0, y: TREE_BOTTOM + 0.16, z: 0.3, count: 560, speed: 1.65, colors: COLOR.gold.concat(COLOR.white), life: 1.7, gravity: 0.16, drag: 1.3, size: 0.18, ring: 0.55, spread: 0.35 },
+    { t: 6.58, x: 0, y: STAR_Y, z: 0.6, count: 380, speed: 1.55, colors: COLOR.gold.concat(COLOR.white, COLOR.teal), life: 1.5, gravity: 0.04, drag: 1.5, size: 0.19, ring: 0.16 }
   ];
   const INTRO_FLASHES = [
-    { t: 3.02, x: 0, y: 0.35, z: 0, size: 8.5, r: 1.0, g: 0.95, b: 0.8, dur: 0.7 },
-    { t: 5.02, x: 0, y: 0.2, z: 0, size: 12.5, r: 0.8, g: 0.95, b: 1.0, dur: 0.85 },
-    { t: 8.03, x: 0, y: STAR_Y, z: 0.8, size: 3.4, r: 1.0, g: 0.88, b: 0.65, dur: 0.65 }
+    { t: 0.10, x: 0, y: 3.0, z: 0.2, size: 2.6, r: 1.0, g: 0.9, b: 0.68, dur: 0.55 },
+    { t: 2.30, x: 0, y: 0.38, z: 0, size: 8.0, r: 1.0, g: 0.93, b: 0.78, dur: 0.65 },
+    { t: 3.12, x: 0, y: 0.15, z: 0, size: 10.5, r: 0.86, g: 0.96, b: 1.0, dur: 0.85 },
+    { t: 5.32, x: 0, y: TREE_BOTTOM + 0.4, z: 0.2, size: 6.5, r: 1.0, g: 0.86, b: 0.58, dur: 0.75 },
+    { t: 6.58, x: 0, y: STAR_Y, z: 0.8, size: 3.8, r: 1.0, g: 0.9, b: 0.65, dur: 0.65 }
   ];
 
   function resetIntro() {
@@ -905,6 +932,8 @@ export function createTreeScene(canvas, options = {}) {
     heart.mat.uniforms.uProgress.value = 0; heart.mat.uniforms.uFade.value = 0;
     flightTrail.mat.uniforms.uProgress.value = 0; flightTrail.mat.uniforms.uFade.value = 0;
     flightTrail.pts.visible = false; flightSprite.visible = false; flightCore.visible = false;
+    ascTrail.mat.uniforms.uProgress.value = 0; ascTrail.mat.uniforms.uFade.value = 0;
+    ascTrail.pts.visible = false;
     treeUniforms.uAssemble.value = -1;
     ribbonUniforms.uRibbonAlpha.value = 0;
     rings.forEach(r => { r.visible = false; });
@@ -964,6 +993,7 @@ export function createTreeScene(canvas, options = {}) {
     fwMat.uniforms.uPixelRatio.value = dpr;
     heart.mat.uniforms.uPixelRatio.value = dpr;
     flightTrail.mat.uniforms.uPixelRatio.value = dpr;
+    ascTrail.mat.uniforms.uPixelRatio.value = dpr;
     bloomPass.strength = state.viewAspect < 1 ? 0.34 : 0.42;
   }
   window.addEventListener('resize', resize);
@@ -971,7 +1001,7 @@ export function createTreeScene(canvas, options = {}) {
 
   function setTheme(theme) {
     state.theme = theme;
-    themeTintTarget.copy(theme === 'rose' ? ROSE_TINT : AURORA_TINT);
+    themeTintTarget.copy(theme === 'rose' ? ROSE_TINT : (theme === 'pine' ? PINE_TINT : AURORA_TINT));
   }
 
   function setPointer(nx, ny) { state.pointerX = nx; state.pointerY = ny; }
@@ -981,6 +1011,7 @@ export function createTreeScene(canvas, options = {}) {
     heart.mat.uniforms.uFade.value = 0; heart.pts.visible = false;
     flightTrail.pts.visible = false; flightTrail.mat.uniforms.uFade.value = 0;
     flightSprite.visible = false; flightCore.visible = false;
+    ascTrail.pts.visible = false; ascTrail.mat.uniforms.uFade.value = 0;
     treeUniforms.uAssemble.value = 1; ribbonUniforms.uRibbonAlpha.value = 1;
     state.expansion = 0; state.expansionTarget = 0;
     clearFireworks();
@@ -1029,10 +1060,13 @@ export function createTreeScene(canvas, options = {}) {
     const introT = s.introT;
     let assemble = 1, ribbonAlpha = 1;
     if (introT != null) {
-      assemble = introT < 4.95 ? -1 : clamp((introT - 4.95) / 2.75, 0, 1);
-      // ease the assembly
-      assemble = assemble < 0 ? -1 : assemble * assemble * (3 - 2 * assemble);
-      ribbonAlpha = smooth(6.5, 8.5, introT);
+      // ── 星笔描愿 ────────────────────────────────────────────────
+      // ① 一颗星以星尘画出五角星；② 星笔碎成星环与光尘，盘旋落下并掠出光螺旋；
+      // ③ 金尘落到底部，松树从星屑与柔光中显出实体，灯带和相片随后就位。
+      const starDraw = clamp((introT - 0.10) / 2.10, 0, 1);
+      assemble = introT < 3.10 ? -1 : clamp((introT - 3.10) / 3.30, 0, 1);
+      assemble = assemble < 0 ? -1 : smooth(0, 1, assemble);
+      ribbonAlpha = smooth(5.05, 6.8, introT);
       if (s.introPrev < 0) s.introPrev = -0.001;
       for (const ev of INTRO_BURSTS) {
         if (s.introPrev < ev.t && introT >= ev.t) {
@@ -1045,35 +1079,42 @@ export function createTreeScene(canvas, options = {}) {
         }
       }
       s.introPrev = introT;
-      // heart trace
-      const hp = clamp((introT - 0.92) / 1.6, 0, 1);
-      const revealAll = introT > 3.0;
-      heart.mat.uniforms.uProgress.value = revealAll ? 1 : hp;
-      heart.mat.uniforms.uFade.value = revealAll ? 1 - smooth(3.0, 3.32, introT) : (hp > 0 ? 1 : 0);
-      heart.pts.visible = introT >= 0.92 && introT < 3.35;
-      // flight star
-      const fp = clamp((introT - 0.10) / 0.85, 0, 1);
-      flightTrail.mat.uniforms.uProgress.value = fp;
-      flightTrail.mat.uniforms.uFade.value = introT < 3.0 ? (1 - smooth(2.65, 3.0, introT)) : 0;
-      flightTrail.pts.visible = introT >= 0.02 && introT < 3.0;
-      if (fp > 0.01 && introT < 3.0) {
-        const pos = flightCurve.getPointAt(fp);
+      // 旧的心形星轨已退役，只保留对象以满足旧资源的释放。
+      heart.pts.visible = false;
+      heart.mat.uniforms.uProgress.value = 0;
+      heart.mat.uniforms.uFade.value = 0;
+
+      // ① 星笔描出的五角星
+      flightTrail.mat.uniforms.uProgress.value = starDraw;
+      flightTrail.mat.uniforms.uFade.value = 1 - smooth(2.25, 3.05, introT);
+      flightTrail.pts.visible = introT >= 0.04 && introT < 3.05;
+      // ② 星笔碎开后的第二段星尘螺旋
+      const ascP = clamp((introT - 2.42) / 2.86, 0, 1);
+      ascTrail.mat.uniforms.uProgress.value = ascP;
+      ascTrail.mat.uniforms.uFade.value = 1 - smooth(5.28, 6.05, introT);
+      ascTrail.pts.visible = introT >= 2.38 && introT < 6.05;
+
+      // 亮星本体：先跟着星笔走完五角星，再沿螺旋落到树根。
+      const drawEnd = 2.32, ascStart = 2.48, ascEnd = 5.36;
+      if (starDraw > 0.005 && introT <= drawEnd) {
+        const pos = flightCurve.getPointAt(starDraw);
         flightSprite.position.copy(pos);
         flightSprite.visible = true; flightCore.visible = true;
         const pulseHead = 0.9 + 0.25 * Math.sin(time * 12);
-        flightSprite.scale.setScalar(1.0 + 0.35 * fp + 0.1 * pulseHead);
-      } else if (introT >= 0.92 && introT < 3.0) {
-        // after flight, the star head rides the heart tip
-        const hpos = heartCurve.getPointAt(hp);
-        flightSprite.position.copy(hpos);
-        flightSprite.visible = introT < 3.0; flightCore.visible = introT < 3.0;
-        flightSprite.scale.setScalar(0.95 + 0.2 * Math.sin(time * 8));
+        flightSprite.scale.setScalar(1.0 + 0.35 * starDraw + 0.1 * pulseHead);
+      } else if (introT >= ascStart && introT < 5.96) {
+        const pos = ascCurve.getPointAt(ascP);
+        flightSprite.position.copy(pos);
+        flightSprite.visible = true; flightCore.visible = true;
+        const descendScale = (1.15 + 0.22 * Math.sin(Math.PI * ascP)) * (1 - 0.9 * smooth(5.42, 5.96, introT));
+        flightSprite.scale.setScalar(Math.max(0.06, descendScale * (0.96 + 0.08 * Math.sin(time * 12))));
       } else {
         flightSprite.visible = false; flightCore.visible = false;
       }
     } else {
       if (heart.pts.visible) { heart.pts.visible = false; heart.mat.uniforms.uFade.value = 0; }
       if (flightTrail.pts.visible) { flightTrail.pts.visible = false; flightTrail.mat.uniforms.uFade.value = 0; }
+      if (ascTrail.pts.visible) { ascTrail.pts.visible = false; ascTrail.mat.uniforms.uFade.value = 0; }
       if (flightSprite.visible) { flightSprite.visible = false; flightCore.visible = false; }
     }
     treeUniforms.uAssemble.value = introT == null ? 1 : (assemble < 0 ? -1 : assemble);
@@ -1083,7 +1124,9 @@ export function createTreeScene(canvas, options = {}) {
     if (evergreen) evergreen.update(time, dt, s);
     const solid = evergreen ? evergreen.strength : 0;
     if (introT == null) ribbonAlpha = s.mode === 'greeting' ? 1 : smooth(0.02, 0.45, s.expansion);
-    ribbonUniforms.uRibbonAlpha.value = ribbonAlpha * (1 - smooth(0.0, 0.6, solid) * (introT == null ? 1 : 0.25));
+    // 松雪鎏金里，暖金丝带会一直缠绕在实体松树上（其他画风里实体树会让位于光带）。
+    const keepRibbon = s.theme === 'pine' && introT == null && s.mode !== 'greeting';
+    ribbonUniforms.uRibbonAlpha.value = keepRibbon ? 1 : ribbonAlpha * (1 - smooth(0.0, 0.6, solid) * (introT == null ? 1 : 0.25));
 
     // ambient fireworks outside intro
     if (introT == null && s.mode !== 'memory') {
@@ -1109,7 +1152,7 @@ export function createTreeScene(canvas, options = {}) {
       const compactZ = s.frame.compactZ;
       if (s.mode === 'intro') {
         const wideZ = s.frame.introWideZ;
-        const k = smooth(4.95, 6.7, s.introT == null ? 99 : s.introT);
+        const k = smooth(4.6, 6.2, s.introT == null ? 99 : s.introT);
         targetZ = lerp(wideZ, compactZ, k);
       } else if (s.mode === 'galaxy') targetZ = s.frame.galaxyZ;
       else if (s.mode === 'memory') targetZ = s.frame.memoryZ;
@@ -1154,21 +1197,23 @@ export function createTreeScene(canvas, options = {}) {
     bgStars.mat.uniforms.uTime.value = time;
     heart.mat.uniforms.uTime.value = time;
     flightTrail.mat.uniforms.uTime.value = time;
+    ascTrail.mat.uniforms.uTime.value = time;
     // trace shaders use per-material white tint but let them follow theme partially
     heart.mat.uniforms.uTint.value.copy(tintUniform.value);
     flightTrail.mat.uniforms.uTint.value.copy(tintUniform.value);
+    ascTrail.mat.uniforms.uTint.value.copy(tintUniform.value);
 
     // star: materialise late in the intro, then breathe
     let starScale;
     if (introT != null) {
-      const st = clamp((introT - 7.82) / 0.95, 0, 1);
+      const st = clamp((introT - 6.42) / 0.85, 0, 1);
       starScale = st <= 0 ? 0 : easeOutBack(st);
     } else {
       starScale = 1 + 0.045 * Math.sin(time * 1.9);
     }
     starGroup.visible = starScale > 0.002;
     starGroup.scale.setScalar(Math.max(0.0001, starScale));
-    starGroup.rotation.z = 0.04 * Math.sin(time * 0.55) + (introT != null ? (1 - clamp((introT - 7.82) / 0.95, 0, 1)) * 1.5 : 0);
+    starGroup.rotation.z = 0.04 * Math.sin(time * 0.55) + (introT != null ? (1 - clamp((introT - 6.42) / 0.85, 0, 1)) * 1.5 : 0);
     starGroup.position.y = STAR_Y + 0.025 * Math.sin(time * 0.9);
 
     // rings respond to expansion / intro
@@ -1176,7 +1221,7 @@ export function createTreeScene(canvas, options = {}) {
       const base = ringBase[i];
       const rr = base * (1 + 1.25 * s.expansion) * (0.95 + 0.04 * Math.sin(time * 0.7 + i));
       r.scale.setScalar(rr / base);
-      const vis = introT != null ? smooth(6.8, 8.4, introT) : 1;
+      const vis = introT != null ? smooth(5.55, 6.8, introT) : 1;
       r.visible = vis > 0.01;
       r.material.opacity = (i === 0 ? 0.22 : i === 1 ? 0.12 : 0.07) * vis * (1 - 0.45 * s.expansion);
       r.rotation.z = time * (0.05 + i * 0.02);
@@ -1184,7 +1229,7 @@ export function createTreeScene(canvas, options = {}) {
 
     // photos
     const inGreeting = s.mode === 'greeting';
-    const photoVisibility = introT != null ? smooth(6.9, 8.3, introT) : (inGreeting ? 0 : 1);
+    const photoVisibility = introT != null ? smooth(6.5, 7.95, introT) : (inGreeting ? 0 : 1);
     for (const p of photos) {
       const i = p.index;
       let tx, ty, tz, ts, tr, alphaT = photoVisibility;
@@ -1274,13 +1319,95 @@ export function createTreeScene(canvas, options = {}) {
 
   function render() { if (evergreen) evergreen.render(camera); composer.render(); }
 
+  // ✦ 三种画风的手势“立体回响”。主粒子树负责结构变化；这里给每种画风
+  // 补上各自不同颜色、运动方向与节奏的 3D 星屑，让触发的瞬间也有辨识度。
+  function playThemeGesture(name, info = {}) {
+    if (!name || !COLOR) return;
+    const dir = info.dir || 1;
+    const gold = COLOR.gold, white = COLOR.white, ice = COLOR.ice, teal = COLOR.teal, lilac = COLOR.lilac, rose = COLOR.rose;
+    if (state.theme === 'rose') {
+      if (name === 'OPEN_PALM') {
+        spawnBurst({ x: 0, y: 0.12, z: 0.4, count: 660, speed: 3.5, colors: rose.concat(gold, white), life: 2.0, gravity: 0.18, drag: 1.42, size: 0.19, ring: 0.24, spread: 0.7 });
+        spawnFlash(0, 0.25, 0.6, 6.8, 1.0, 0.62, 0.78, 0.7);
+      } else if (name === 'FIST') {
+        spawnBurst({ x: 0, y: 0.2, z: 0.3, count: 380, speed: 1.9, colors: rose.concat(gold), life: 1.55, gravity: -0.03, drag: 1.75, size: 0.18, ring: 0.32, spread: 0.75 });
+        spawnFlash(0, 0.3, 0.6, 3.2, 1.0, 0.55, 0.72, 0.5);
+      } else if (name === 'BACK') {
+        spawnBurst({ x: 0, y: 0.2, z: -0.2, count: 520, speed: 2.7, colors: rose.concat(gold, white), life: 1.9, gravity: 0.08, drag: 1.02, size: 0.18, ring: 0.78, spread: 1.3 });
+      } else if (name === 'V') {
+        spawnBurst({ x: -1.55, y: 1.05, z: 0.25, count: 360, speed: 1.95, colors: rose.concat(gold), life: 1.95, gravity: 0.1, drag: 1.3, size: 0.18, ring: 0.28 });
+        spawnBurst({ x: 1.55, y: 1.05, z: 0.25, count: 360, speed: 1.95, colors: rose.concat(gold), life: 1.95, gravity: 0.1, drag: 1.3, size: 0.18, ring: 0.28 });
+        spawnFlash(0, 0.55, 0.6, 5.6, 1.0, 0.6, 0.76, 0.7);
+      } else if (name === 'PINCH') {
+        spawnBurst({ x: 0, y: 0.1, z: 1.2, count: 360, speed: 1.55, colors: rose.concat(gold, white), life: 1.75, gravity: 0.18, drag: 1.35, size: 0.18, ring: 0.25 });
+        spawnFlash(0, 0.25, 1.2, 4.2, 1.0, 0.66, 0.8, 0.55);
+      } else if (name === 'SWIPE') {
+        spawnBurst({ x: dir * 2.8, y: 0.5, z: -0.2, count: 460, speed: 2.1, colors: rose.concat(gold, white), life: 1.75, gravity: 0.08, drag: 1.18, size: 0.19, ring: 0.4, spread: 0.9 });
+        spawnFlash(dir * 2.1, 0.95, 0.5, 3.2, 1.0, 0.66, 0.8, 0.5);
+      } else if (name === 'THEME') {
+        spawnBurst({ x: 0, y: 0.2, z: 0.2, count: 520, speed: 2.7, colors: rose.concat(gold), life: 1.8, gravity: 0.1, drag: 1.32, size: 0.18, ring: 0.55 });
+        spawnFlash(0, 0.35, 0.5, 4.8, 1.0, 0.68, 0.8, 0.6);
+      }
+    } else if (state.theme === 'pine') {
+      if (name === 'OPEN_PALM') {
+        spawnBurst({ x: 0, y: 0.12, z: 0.35, count: 720, speed: 3.35, colors: gold.concat(white, teal), life: 2.15, gravity: 0.24, drag: 1.35, size: 0.2, ring: 0.3, spread: 0.75 });
+        spawnFlash(0, 0.25, 0.6, 6.8, 1.0, 0.86, 0.58, 0.75);
+      } else if (name === 'FIST') {
+        spawnBurst({ x: 0, y: 2.55, z: 0.15, count: 560, speed: 1.62, colors: gold.concat(white), life: 2.15, gravity: 0.7, drag: 1.3, size: 0.19, ring: 0.08, spread: 2.5 });
+        spawnFlash(0, 1.98, 0.4, 2.8, 1.0, 0.84, 0.58, 0.5);
+      } else if (name === 'BACK') {
+        spawnBurst({ x: 0, y: 0.25, z: -0.2, count: 680, speed: 2.55, colors: gold.concat(white, teal), life: 1.95, gravity: 0.12, drag: 1.1, size: 0.19, ring: 0.8, spread: 1.0 });
+        spawnFlash(0, 0.6, 0.5, 3.6, 1.0, 0.86, 0.55, 0.6);
+      } else if (name === 'V') {
+        spawnBurst({ x: 0, y: 0.8, z: 0.2, count: 680, speed: 2.35, colors: gold.concat(white, teal), life: 2.25, gravity: -0.18, drag: 1.02, size: 0.2, ring: 0.12, spread: 1.4 });
+        spawnFlash(0, 1.25, 0.7, 5.2, 1.0, 0.85, 0.55, 0.7);
+      } else if (name === 'PINCH') {
+        spawnBurst({ x: 0, y: 0.1, z: 1.2, count: 330, speed: 1.5, colors: gold.concat(white), life: 1.85, gravity: 0.16, drag: 1.32, size: 0.19, ring: 0.22 });
+        spawnFlash(0, 0.25, 1.2, 4.4, 1.0, 0.86, 0.56, 0.55);
+      } else if (name === 'SWIPE') {
+        spawnBurst({ x: dir * 2.7, y: 0.3, z: -0.2, count: 540, speed: 2.2, colors: gold.concat(white), life: 1.8, gravity: 0.1, drag: 1.2, size: 0.2, ring: 0.36, spread: 1.0 });
+        spawnFlash(dir * 2.1, 0.8, 0.55, 3.4, 1.0, 0.85, 0.55, 0.5);
+      } else if (name === 'THEME') {
+        spawnBurst({ x: 0, y: 0.2, z: 0.2, count: 560, speed: 2.6, colors: gold.concat(white), life: 1.85, gravity: 0.14, drag: 1.3, size: 0.19, ring: 0.5 });
+        spawnFlash(0, 0.35, 0.5, 4.8, 1.0, 0.86, 0.56, 0.6);
+      }
+    } else {
+      // aurora · 极光烟花
+      if (name === 'OPEN_PALM') {
+        spawnBurst({ x: 0, y: 0.2, z: 0.25, count: 820, speed: 3.8, colors: teal.concat(lilac, ice, white), life: 2.3, gravity: 0.05, drag: 1.68, size: 0.19, ring: 0.66, spread: 0.55 });
+        spawnBurst({ x: 0, y: 0.2, z: 0.25, count: 240, speed: 2.1, colors: white.concat(teal), life: 2.0, gravity: 0.02, drag: 1.55, size: 0.17, ring: 0.86, spread: 0.3 });
+        spawnFlash(0, 0.3, 0.5, 7.4, 0.58, 0.96, 1.0, 0.8);
+      } else if (name === 'FIST') {
+        spawnBurst({ x: 0, y: 0.2, z: 0.2, count: 560, speed: 2.85, colors: ice.concat(teal, lilac), life: 1.7, gravity: 0.08, drag: 1.7, size: 0.18, ring: 0.68, spread: 0.45 });
+        spawnFlash(0, 0.3, 0.5, 3.4, 0.56, 0.94, 1.0, 0.5);
+      } else if (name === 'BACK') {
+        spawnBurst({ x: 0, y: 0.2, z: -0.1, count: 800, speed: 3.15, colors: teal.concat(lilac, ice, white), life: 1.95, gravity: 0.03, drag: 1.03, size: 0.18, ring: 0.9, spread: 1.1 });
+        spawnFlash(0, 0.35, 0.5, 4.2, 0.5, 0.92, 1.0, 0.55);
+      } else if (name === 'V') {
+        spawnBurst({ x: -1.85, y: 1.35, z: 0.1, count: 380, speed: 2.2, colors: teal.concat(ice), life: 1.95, gravity: 0.15, drag: 1.42, size: 0.18, ring: 0.28 });
+        spawnBurst({ x: 1.85, y: 1.35, z: 0.1, count: 360, speed: 2.15, colors: lilac.concat(gold, white), life: 1.95, gravity: 0.15, drag: 1.42, size: 0.18, ring: 0.28 });
+        spawnFlash(0, 1.25, 0.5, 4.6, 0.68, 0.88, 1.0, 0.65);
+      } else if (name === 'PINCH') {
+        spawnBurst({ x: 0, y: 0.1, z: 1.2, count: 380, speed: 1.65, colors: ice.concat(teal, lilac, white), life: 1.8, gravity: 0.1, drag: 1.42, size: 0.18, ring: 0.42 });
+        spawnFlash(0, 0.3, 1.2, 5.2, 0.6, 0.92, 1.0, 0.55);
+      } else if (name === 'SWIPE') {
+        spawnBurst({ x: dir * 2.5, y: 0.4, z: -0.2, count: 540, speed: 2.35, colors: teal.concat(lilac, ice), life: 1.95, gravity: 0.04, drag: 1.24, size: 0.18, ring: 0.72, spread: 0.6 });
+        spawnBurst({ x: dir * 3.4, y: 1.0, z: -0.5, count: 180, speed: 1.75, colors: ice.concat(white), life: 1.5, gravity: -0.06, drag: 1.5, size: 0.16, ring: 0.25, spread: 0.4 });
+        spawnFlash(dir * 2.2, 0.8, 0.5, 3.8, 0.6, 0.93, 1.0, 0.55);
+      } else if (name === 'THEME') {
+        spawnBurst({ x: 0, y: 0.2, z: 0.2, count: 600, speed: 2.9, colors: teal.concat(lilac, ice, white), life: 1.95, gravity: 0.06, drag: 1.45, size: 0.19, ring: 0.58 });
+        spawnFlash(0, 0.35, 0.5, 4.8, 0.58, 0.94, 1.0, 0.6);
+      }
+    }
+  }
+
   resetIntro();
 
   return {
     scene, camera, renderer, composer, bloomPass, state, treeUniforms, ribbonUniforms,
     resetIntro, setMode, setSelected, setIntroTime, skipIntro, setExpansionTarget, snapExpansion,
     setSpin, getExpansion, setTheme, setPointer, pulse, addPhoto, getPhotoCount, getPhotoMeta, getPhotos,
-    update, render, resize, spawnBurst, spawnFlash, photos, evergreen,
+    update, render, resize, spawnBurst, spawnFlash, playThemeGesture, photos, evergreen,
     _clearFireworks: clearFireworks
   };
 }

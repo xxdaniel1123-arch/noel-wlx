@@ -8,6 +8,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { createEvergreen } from './evergreen.js';
+import { getDeviceProfile, getFraming, applyDeviceProfile } from './device.js';
 
 const TAU = Math.PI * 2;
 export const TREE_BOTTOM = -3.3;
@@ -326,6 +328,16 @@ export function createTreeScene(canvas, options = {}) {
   renderer.toneMappingExposure = 1.0;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const DPR_CAP = 1.55;
+
+  // The solid evergreen lives on its own transparent canvas *under* the
+  // particle theatre. Both cameras run in lock-step, so the needles, glass
+  // baubles and snow blanket inherit every zoom, pan and mode of the scene.
+  const evergreenCanvas = document.getElementById('evergreenCanvas') || options.evergreenCanvas || null;
+  let evergreen = null;
+  if (evergreenCanvas) {
+    try { evergreen = createEvergreen(evergreenCanvas); }
+    catch (err) { console.warn('NOEL evergreen unavailable:', err); }
+  }
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 90);
@@ -867,7 +879,8 @@ export function createTreeScene(canvas, options = {}) {
     pointerX: 0, pointerY: 0, hoverIndex: -1,
     time: 0, greetDim: 1, startTime: 0,
     ambientTimer: 1.2, introEventIdx: 0,
-    distanceScale: 1, viewAspect: 1.777, width: 1280, height: 720, dpr: 1, phone: false
+    distanceScale: 1, viewAspect: 1.777, width: 1280, height: 720, dpr: 1, phone: false,
+    device: 'desktop', touch: false, frame: null
   };
 
   const INTRO_BURSTS = [
@@ -929,15 +942,22 @@ export function createTreeScene(canvas, options = {}) {
     const w = window.innerWidth, h = window.innerHeight;
     const dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP);
     state.width = w; state.height = h; state.dpr = dpr; state.viewAspect = w / h;
-    // Narrow portrait screens get their own camera framing: the desktop
-    // framing is far too small once the side columns collapse on phones.
-    state.phone = w <= 560 && h > w * 1.2;
+    // Device detection is capability + UA based and drives the framing, not
+    // just a width breakpoint: portrait phones fit the crown to their narrow
+    // screen, computers and landscape screens fit the whole tree to height.
+    const profile = applyDeviceProfile(getDeviceProfile());
+    state.profile = profile;
+    state.device = profile.kind;
+    state.touch = profile.touch;
+    state.phone = profile.portraitPhone;
+    state.frame = getFraming(profile);
     state.distanceScale = Math.max(1, 1.58 / state.viewAspect);
     renderer.setPixelRatio(dpr);
     renderer.setSize(w, h, false);
     composer.setPixelRatio(dpr);
     composer.setSize(w, h);
     camera.aspect = w / h; camera.updateProjectionMatrix();
+    if (evergreen) evergreen.resize(w, h, dpr);
     [treeMaterial, ribbonMaterial].forEach(m => { if (m.uniforms.uPixelRatio) m.uniforms.uPixelRatio.value = dpr; });
     snow.mat.uniforms.uPixelRatio.value = dpr;
     bgStars.mat.uniforms.uPixelRatio.value = dpr;
@@ -1057,7 +1077,13 @@ export function createTreeScene(canvas, options = {}) {
       if (flightSprite.visible) { flightSprite.visible = false; flightCore.visible = false; }
     }
     treeUniforms.uAssemble.value = introT == null ? 1 : (assemble < 0 ? -1 : assemble);
-    ribbonUniforms.uRibbonAlpha.value = ribbonAlpha;
+    // Let the physical pine take over as the ice tree gathers: particles
+    // condense into a real tree during the intro, and compact mode shows
+    // only the evergreen. Opening the hand fades it back into light.
+    if (evergreen) evergreen.update(time, dt, s);
+    const solid = evergreen ? evergreen.strength : 0;
+    if (introT == null) ribbonAlpha = s.mode === 'greeting' ? 1 : smooth(0.02, 0.45, s.expansion);
+    ribbonUniforms.uRibbonAlpha.value = ribbonAlpha * (1 - smooth(0.0, 0.6, solid) * (introT == null ? 1 : 0.25));
 
     // ambient fireworks outside intro
     if (introT == null && s.mode !== 'memory') {
@@ -1080,14 +1106,14 @@ export function createTreeScene(canvas, options = {}) {
       // heart and fireworks, then glides in while the tree is woven.
       // Clamp the distance on short screens too: keeping the zoom fixed in
       // world units keeps the tree from swallowing the bottom controls.
-      const compactZ = clamp(10.5 / s.viewAspect, 21.8, 24.5);
+      const compactZ = s.frame.compactZ;
       if (s.mode === 'intro') {
-        const wideZ = 15.2 * s.distanceScale;
+        const wideZ = s.frame.introWideZ;
         const k = smooth(4.95, 6.7, s.introT == null ? 99 : s.introT);
         targetZ = lerp(wideZ, compactZ, k);
-      } else if (s.mode === 'galaxy') targetZ = 18.6 / s.viewAspect;
-      else if (s.mode === 'memory') targetZ = 11.6 / s.viewAspect;
-      else if (s.mode === 'greeting') targetZ = 13.6 / s.viewAspect;
+      } else if (s.mode === 'galaxy') targetZ = s.frame.galaxyZ;
+      else if (s.mode === 'memory') targetZ = s.frame.memoryZ;
+      else if (s.mode === 'greeting') targetZ = s.frame.greetingZ;
       else targetZ = compactZ;
     } else {
       const camScale = s.distanceScale;
@@ -1095,7 +1121,7 @@ export function createTreeScene(canvas, options = {}) {
       if (s.mode === 'galaxy') modeZoom = 0.75;
       else if (s.mode === 'memory') modeZoom = 0.32;
       else if (s.mode === 'greeting') modeZoom = 0.05;
-      targetZ = (15.2 + modeZoom) * camScale;
+      targetZ = s.frame.compactZ + modeZoom * camScale;
     }
     camera.position.z += (targetZ - camera.position.z) * (1 - Math.exp(-dt * 2.6));
     const px = s.pointerX * 0.34, py = s.pointerY * 0.22;
@@ -1109,7 +1135,7 @@ export function createTreeScene(canvas, options = {}) {
     treeUniforms.uExpansion.value = s.expansion;
     treeUniforms.uSpin.value = s.spin;
     treeUniforms.uPulse.value = s.pulse || 0;
-    treeUniforms.uTreeDim.value = s.greetDim;
+    treeUniforms.uTreeDim.value = s.greetDim * (1 - solid);
     ribbonUniforms.uTime.value = time;
     ribbonUniforms.uExpansion.value = s.expansion;
     ribbonUniforms.uSpin.value = s.spin;
@@ -1118,7 +1144,7 @@ export function createTreeScene(canvas, options = {}) {
       // Keep the snowfall filling the narrower screen and keep flakes fine:
       // both factors follow the camera so the zoom does not blow them up.
       const viewW = 2 * Math.tan(Math.PI / 180 * 17) * s.viewAspect * camera.position.z;
-      const compactZ = clamp(10.5 / s.viewAspect, 21.8, 24.5);
+      const compactZ = s.frame.compactZ;
       snow.mat.uniforms.uSpreadX.value = clamp(viewW / 23 * 1.04, 0.2, 0.78);
       snow.mat.uniforms.uSizeMul.value = 0.36 * (camera.position.z / compactZ);
     } else {
@@ -1246,7 +1272,7 @@ export function createTreeScene(canvas, options = {}) {
     bloomPass.strength += (bloomTarget - bloomPass.strength) * (1 - Math.exp(-dt * 2.0));
   }
 
-  function render() { composer.render(); }
+  function render() { if (evergreen) evergreen.render(camera); composer.render(); }
 
   resetIntro();
 
@@ -1254,7 +1280,7 @@ export function createTreeScene(canvas, options = {}) {
     scene, camera, renderer, composer, bloomPass, state, treeUniforms, ribbonUniforms,
     resetIntro, setMode, setSelected, setIntroTime, skipIntro, setExpansionTarget, snapExpansion,
     setSpin, getExpansion, setTheme, setPointer, pulse, addPhoto, getPhotoCount, getPhotoMeta, getPhotos,
-    update, render, resize, spawnBurst, spawnFlash, photos,
+    update, render, resize, spawnBurst, spawnFlash, photos, evergreen,
     _clearFireworks: clearFireworks
   };
 }

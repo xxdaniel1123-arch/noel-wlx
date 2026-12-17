@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#040b12">
-  <meta name="description" content="NOEL · 星愿圣诞 — 为 wlx 点亮的粒子圣诞树：把八段旅途记忆挂上树梢，用真实手势拆开专属祝福。">
+  <meta name="description" content="NOEL · 星愿圣诞 — 为 wlx 点亮的星愿圣诞树：把八段旅途记忆挂上树梢，用真实手势拆开专属祝福。">
   <title>wlx 的星愿圣诞 · NOEL</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='82' font-size='88'%3E%E2%9C%A6%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://jsd.onmicrosoft.cn" crossorigin>
@@ -27,6 +27,7 @@
     <div class="vignette"></div>
     <div class="grain"></div>
   </div>
+  <canvas id="evergreenCanvas" aria-hidden="true"></canvas>
   <canvas id="scene" aria-label="互动粒子圣诞树"></canvas>
 
   <!-- ───────── Top bar ───────── -->
@@ -51,12 +52,6 @@
       <div class="exp-bar"><i id="expFill"></i></div>
     </div>
   </section>
-
-  <!-- ───────── Intro code overlay (ref 2's noel.js) ───────── -->
-  <aside id="codePanel" class="code-panel" aria-hidden="true">
-    <div class="code-head"><span class="code-dot"></span><span class="code-file">noel.js</span><span class="code-hint">// built in the midnight sky</span></div>
-    <ol id="codeLines"></ol>
-  </aside>
 
   <!-- ───────── Handwritten title (refs 2 & 3) ───────── -->
   <div id="scriptTitle" class="script-title" aria-hidden="true"><span id="scriptTitleSpan">Merry Christmas</span></div>
@@ -135,7 +130,6 @@
     <div class="mini-actions">
       <button id="btnReplay" type="button" title="重播开场动画 (R)">↻ 重播</button>
       <button id="btnSound" type="button" title="开启 / 关闭音效 (S)" aria-pressed="false">♪ 音效</button>
-      <button id="btnCode" type="button" title="显示 / 隐藏 noel.js (C)" aria-pressed="false">&lt;/&gt; 代码</button>
       <button id="btnFull" type="button" title="全屏 / 退出全屏" aria-label="全屏">⛶</button>
     </div>
   </aside>

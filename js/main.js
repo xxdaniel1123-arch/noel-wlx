@@ -6,6 +6,7 @@
 import { createTreeScene } from './tree.js';
 import { GestureController, GESTURE_TEXT, classifyLandmarks } from './gesture.js';
 import { Soundscape } from './audio.js';
+import { getDeviceProfile, getFraming, applyDeviceProfile } from './device.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -76,23 +77,6 @@ const WISH_CARDS = [
   { title: 'For wlx', cls: 'light', style: { left: '6.2%', bottom: '29.5%', '--r': '-4deg', '--d': '1.02s' } }
 ];
 
-const CODE_LINES = [
-  '<span class="c-comment">// Aurora on ice</span>',
-  'const tree = new Pine();',
-  '',
-  'const light = ice.spark();',
-  'await light.traceLove();',
-  'const dust = light.burst();',
-  'dust.unfold(aurora);',
-  'tree.gather(dust);',
-  'await tree.weave();',
-  '',
-  'tree.tip = star(dust);',
-  'sky.bloom(tree.tip);',
-  'write(<span class="c-str">"Merry Christmas"</span>);'
-];
-const CODE_TIMES = [0.30, 0.58, 0.86, 1.30, 1.62, 1.98, 2.38, 2.78, 3.18, 3.64, 4.10, 4.62, 5.42];
-
 const App = {
   mode: 'intro',
   introT: 0,
@@ -108,8 +92,6 @@ const App = {
   camState: 'off',
   modalOpen: false,
   welcomed: false,
-  codePinned: false,
-  codeTimer: 0,
   wishTimer: 0,
   toastTimer: 0
 };
@@ -208,8 +190,6 @@ const handStatus = $('handStatus');
 const camProgress = $('camProgress');
 const camProgressFill = $('camProgressFill');
 const gestureChip = $('gestureChip');
-const codeLinesEl = $('codeLines');
-const codePanel = $('codePanel');
 const scriptTitle = $('scriptTitle');
 const scriptSpan = $('scriptTitleSpan');
 const wishOverlay = $('wishOverlay');
@@ -227,18 +207,10 @@ const toastEl = $('toast');
 const helpModal = $('helpModal');
 const fileInput = $('fileInput');
 const btnSound = $('btnSound');
-const btnCode = $('btnCode');
 const themeSwitch = $('themeSwitch');
 
 // ───────────────────────────── boot / build pieces ─────────────────────────────
 buildForest();
-
-for (const line of CODE_LINES) {
-  const li = document.createElement('li');
-  li.innerHTML = line || '&nbsp;';
-  codeLinesEl.appendChild(li);
-}
-const codeLineEls = Array.from(codeLinesEl.children);
 
 for (const c of WISH_CARDS) {
   const d = document.createElement('div');
@@ -257,6 +229,17 @@ try {
   throw err;
 }
 window.__NOEL__ = { tree, App, classifyLandmarks };
+
+// One shared classification for CSS, diagnostics and the WebGL framing.
+function syncDeviceProfile() {
+  if (!window.__NOEL__) return;
+  const p = applyDeviceProfile(getDeviceProfile());
+  const f = getFraming(p);
+  window.__NOEL__.device = p;
+  window.__NOEL__.framing = f;
+}
+syncDeviceProfile();
+window.addEventListener('resize', syncDeviceProfile);
 
 const sound = new Soundscape();
 
@@ -748,46 +731,29 @@ async function loadStoredPhotos() {
 }
 
 // ───────────────────────────── intro / replay ─────────────────────────────
-function setCodeVisible(n) {
-  for (let i = 0; i < codeLineEls.length; i++) codeLineEls[i].classList.toggle('show', i < n);
-  codeLineEls.forEach((li, i) => { if (i === n - 1) li.classList.add('activeLine'); else li.classList.remove('activeLine'); });
-}
 function setTitleClip(p) {
   const pct = (1 - clamp(p, 0, 1)) * 100;
   scriptSpan.style.clipPath = `inset(-30% ${pct.toFixed(2)}% -30% 0)`;
   scriptTitle.classList.toggle('visible', true);
 }
-function isPhoneLayout() { return window.innerWidth <= 560 && window.innerHeight > window.innerWidth * 1.2; }
 function updateIntroUI(t) {
-  let n = 0;
-  for (let i = 0; i < CODE_TIMES.length; i++) if (t >= CODE_TIMES[i]) n = i + 1;
-  setCodeVisible(n);
   const p = clamp((t - 5.35) / 1.95, 0, 1);
   // smoother handwriting reveal curve
   const pe = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
   setTitleClip(pe);
-  // On a narrow portrait phone the code card would sit right on top of the
-  // larger tree while it is being woven, so tuck it away once the zoom starts.
-  if (isPhoneLayout() && t > 6.15 && !App.codePinned) {
-    codePanel.classList.remove('open');
-    btnCode.setAttribute('aria-pressed', 'false');
-  }
 }
 function enterIntro() {
   App.mode = 'intro'; App.introT = 0; App.introStart = performance.now();
   App.turbo = false; tree.state.turbo = false;
   App.selected = -1; App.memoryIndex = 0; App.memoryZoom = 1; tree.state.memoryZoom = 1;
-  App.wishIndex = 0; App.lang = 'en'; App.codePinned = false;
-  clearTimeout(App.codeTimer); clearTimeout(App.wishTimer);
+  App.wishIndex = 0; App.lang = 'en';
+  clearTimeout(App.wishTimer);
   document.body.dataset.mode = 'intro';
   document.body.classList.remove('intro-done');
   tree.setTheme(App.theme);
   tree.resetIntro();
   tree.state.memoryZoom = 1;
   wishText.classList.remove('in');
-  codePanel.classList.add('open');
-  btnCode.setAttribute('aria-pressed', 'true');
-  codeLineEls.forEach(li => { li.classList.remove('show', 'activeLine'); });
   scriptSpan.style.clipPath = 'inset(-30% 100% -30% 0)';
   scriptTitle.classList.remove('visible');
   lastHud = { name: '', sub: '', pct: -1 };
@@ -802,23 +768,10 @@ function finishIntro(skipped = false) {
   tree.setIntroTime(null);
   tree.skipIntro();
   tree.setMode('compact');
-  // make sure all intro elements are in their final state
-  codeLineEls.forEach(li => li.classList.add('show'));
-  codeLineEls.forEach(li => li.classList.remove('activeLine'));
   scriptTitle.classList.add('visible');
   scriptSpan.style.clipPath = 'inset(-30% 0% -30% 0)';
-  const phone = isPhoneLayout();
-  codePanel.classList.toggle('open', !phone);
-  btnCode.setAttribute('aria-pressed', String(!phone));
   renderDock();
   updateHud();
-  clearTimeout(App.codeTimer);
-  App.codeTimer = setTimeout(() => {
-    if (App.mode !== 'intro' && !App.codePinned) {
-      codePanel.classList.remove('open');
-      btnCode.setAttribute('aria-pressed', 'false');
-    }
-  }, 3200);
   if (!App.welcomed) {
     App.welcomed = true;
     setTimeout(() => { if (App.mode === 'compact') showToast('✨ 欢迎来到 wlx 的星愿圣诞夜 · 点左下角开启手势，或直接点底部的指南', 4200); }, 1300);
@@ -826,7 +779,7 @@ function finishIntro(skipped = false) {
   sound.chime('star');
 }
 
-// ───────────────────────────── theme / sound / code / fullscreen ─────────────────────────────
+// ───────────────────────────── theme / sound / fullscreen ─────────────────────────────
 function setTheme(theme) {
   App.theme = theme === 'rose' ? 'rose' : 'aurora';
   document.documentElement.dataset.theme = App.theme;
@@ -856,16 +809,6 @@ btnSound.addEventListener('click', async () => {
   }
 });
 
-btnCode.addEventListener('click', () => {
-  const open = codePanel.classList.toggle('open');
-  App.codePinned = open;
-  btnCode.setAttribute('aria-pressed', open ? 'true' : 'false');
-  if (open) {
-    codeLineEls.forEach(li => li.classList.add('show'));
-    clearTimeout(App.codeTimer);
-  }
-});
-
 $('btnReplay').addEventListener('click', () => { replayIntro(); });
 $('btnHelp').addEventListener('click', openHelp);
 $('helpClose').addEventListener('click', closeHelp);
@@ -885,7 +828,6 @@ function openHelp() {
   App.modalOpen = true;
   helpModal.classList.add('open');
   helpModal.setAttribute('aria-hidden', 'false');
-  clearTimeout(App.codeTimer);
   setTimeout(() => { try { $('helpClose').focus(); } catch (_) {} }, 60);
 }
 function closeHelp() {
@@ -897,10 +839,7 @@ function closeHelp() {
 
 function replayIntro() {
   if (App.modalOpen) closeHelp();
-  clearTimeout(App.codeTimer);
-  App.codePinned = false;
   enterIntro();
-  btnCode.setAttribute('aria-pressed', 'true');
   if (App.camState === 'live' || App.camState === 'loading') {
     // camera stays on, gestures are simply ignored during the film
   }
@@ -1020,7 +959,6 @@ window.addEventListener('keydown', (e) => {
   if (lower === 'm') { e.preventDefault(); toggleCamera(); }
   else if (lower === 'r') { replayIntro(); }
   else if (lower === 's') { btnSound.click(); }
-  else if (lower === 'c') { btnCode.click(); }
   else if (lower === 'h' || key === '?') { openHelp(); }
   else if (lower === 'f') { toggleFullscreen(); }
   else if (key === '1') handleGesture('OPEN_PALM', { manual: true });

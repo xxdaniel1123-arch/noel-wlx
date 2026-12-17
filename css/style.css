@@ -125,8 +125,15 @@ body[data-mode="greeting"] .greet-light { opacity: 1; }
   background-size: 180px 180px;
 }
 
-#scene {
+#evergreenCanvas {
   position: fixed; inset: 0; z-index: 1;
+  width: 100vw; height: 100vh; display: block;
+  pointer-events: none; opacity: 0;
+  transition: opacity .08s linear;
+}
+
+#scene {
+  position: fixed; inset: 0; z-index: 2;
   width: 100vw; height: 100vh; display: block;
   pointer-events: none;
   mix-blend-mode: screen;
@@ -206,42 +213,6 @@ body[data-mode="greeting"] .greet-light { opacity: 1; }
 }
 body[data-mode="greeting"] #expansion,
 body[data-mode="memory"] #expansion { opacity: 0; transform: translateY(-4px); pointer-events: none; }
-
-/* ───────────────────────────── 4. INTRO CODE PANEL ───────────────────────────── */
-.code-panel {
-  position: fixed; left: clamp(14px, 1.6vw, 28px); top: 70px; z-index: 6;
-  width: min(440px, 31vw); padding: 12px 16px 14px 14px;
-  pointer-events: none; color: rgba(214, 241, 255, .78);
-  font-family: var(--font-code); font-size: clamp(11px, .96vw, 17.5px); line-height: 1.74;
-  text-shadow: 0 0 16px rgba(70, 190, 220, .24);
-  opacity: 0; visibility: hidden; transform: translateX(-10px);
-  transition: opacity .9s ease, transform .9s ease, top .9s ease, visibility 0s linear .9s;
-}
-.code-panel.open { opacity: 1; visibility: visible; transform: none; transition: opacity .9s ease, transform .9s ease, top .9s ease, visibility 0s; }
-.code-head {
-  display: flex; align-items: center; gap: 9px; margin-bottom: 8px; padding-left: 2px;
-  font-size: .92em; letter-spacing: .04em; color: rgba(226, 246, 255, .80);
-}
-.code-dot { width: 7px; height: 7px; border-radius: 50%; background: #8fecff; box-shadow: 0 0 12px rgba(120, 225, 255, .9); }
-.code-file { font-family: var(--font-code); }
-.code-hint { margin-left: auto; opacity: .34; font-size: .82em; white-space: nowrap; }
-#codeLines { list-style: none; margin: 0; padding: 0; counter-reset: ln; }
-#codeLines li {
-  counter-increment: ln; display: flex; gap: 14px; white-space: pre-wrap;
-  min-height: 1.74em; opacity: 0; transform: translateX(-5px);
-  transition: opacity .3s ease, transform .3s ease;
-}
-#codeLines li.show { opacity: 1; transform: none; }
-#codeLines li::before {
-  content: counter(ln); flex: none; width: 1.8em; text-align: right;
-  color: rgba(160, 210, 230, .30); user-select: none;
-}
-.c-kw { color: #8fe4ff; }
-.c-fn { color: #ffe3ad; }
-.c-str { color: #ffe2a8; }
-.c-prop { color: #b5eedf; }
-.c-comment { color: rgba(183, 226, 222, .46); font-style: italic; }
-body:not([data-mode="intro"]) .code-panel { top: 200px; width: min(380px, 29vw); font-size: clamp(10px, .82vw, 14.5px); line-height: 1.68; }
 
 /* ───────────────────────────── 5. SCRIPT TITLE ───────────────────────────── */
 .script-title {
@@ -657,7 +628,6 @@ kbd {
 
 /* ───────────────────────────── 15. RESPONSIVE ───────────────────────────── */
 @media (max-width: 1400px) {
-  .code-hint { display: none; }
   .guide-title { width: 82px; }
   .guide-item { gap: 8px; }
 }
@@ -684,7 +654,6 @@ kbd {
   .dock { bottom: 68px; overflow-x: auto; max-width: 96vw; }
   .dock .hint { display: none; }
   .side-letter { display: none; }
-  .code-panel { width: 62vw; }
   .wish-cards .wc { width: 112px; font-size: 11px; }
   .help-cols { grid-template-columns: 1fr; gap: 14px; }
   .help-grid { grid-template-columns: 1fr 1fr; }
@@ -695,7 +664,6 @@ kbd {
   .topbar { padding: 12px 12px 4px; }
   .pill.memcount { display: none; }
   #hud { top: 58px; left: 10px; transform: scale(.9); transform-origin: left top; }
-  .code-panel { width: 78vw; top: 56px; font-size: 10.5px; }
   .camera-card { width: 142px; bottom: 62px; border-radius: 13px; }
   .cam-frame { height: 88px; }
   .cam-meta { padding: 7px 9px; }
@@ -748,7 +716,7 @@ kbd {
   .script-title { bottom: 196px; }
   .script-title span { font-size: clamp(42px, 13vw, 84px); }
   .wish-main { font-size: 30px; }
-  /* wlx 版：中文祝福按手机宽度微调字距与字号，保证「亲爱的 wlx」整句不拆行 */
+  /* 中文祝福按手机宽度微调字号与字距，保证手机竖屏仍保持三行整句（也保住「亲爱的 wlx」不拆行） */
   .wish-overlay.zh .wish-main { font-size: clamp(21px, 6.1vw, 30px); letter-spacing: .035em; line-height: 1.52; }
   .wish-overlay.zh .wish-sub { font-size: clamp(12px, 3.35vw, 27px); letter-spacing: .06em; line-height: 1.7; }
   .wc { display: none; }

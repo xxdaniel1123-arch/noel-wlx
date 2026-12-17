@@ -431,11 +431,11 @@ export function createEvergreen(canvas, opts = {}) {
   function update(time, dt, state) {
     dt = Math.min(Math.max(dt, 0.0001), 0.05);
     lastTime = time;
-    let t = 1;
-    if (state.mode === 'greeting') t = 0;
-    else if (state.introT != null) t = smooth(5.2, 7.35, state.introT);
-    else if (state.theme === 'pine') t = 1;             // 松雪鎏金：实体树是主角，收拢成树、银河盛放、记忆、祝福都保留它
-    else t = 1 - smooth(0.015, 0.44, state.expansion);
+    let t = 0;
+    if (state.introT != null) t = 0;                    // 开场是星火弹跳→流光粒子树；实体树留到松雪鎏金里登场
+    else if (state.mode === 'greeting') t = 0;
+    else if (state.theme === 'pine') t = 1;             // 松雪鎏金：实体树是唯一主角
+    // 玫瑰星河 / 极光烟花：永远保持原本的流光粒子圣诞树（t = 0）。
     target = t;
     const rate = t < strength ? 4.2 : (state.introT != null ? 3.0 : 5.0);
     strength += (t - strength) * (1 - Math.exp(-dt * rate));

@@ -747,7 +747,7 @@ function updateIntroUI(t) {
   // smoother handwriting reveal curve
   const pe = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
   setTitleClip(pe);
-  const line = t < 2.38 ? '✦ 一颗星，写下今夜的愿望' : (t < 5.15 ? '星屑成环，随风盘旋而落' : '松枝接住了星光');
+  const line = t < 1.55 ? '✦ 星光踮脚，在冬夜轻轻一跃' : (t < 3.95 ? '每一次落下，都溅起一圈星辉' : '万点星屑循光而来，凝成圣诞树');
   if (introWhisper.textContent !== line) introWhisper.textContent = line;
   introWhisper.classList.toggle('show', t > 0.45 && t < 6.15);
 }

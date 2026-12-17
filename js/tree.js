@@ -190,7 +190,10 @@ const TRACE_VERT = /* glsl */`
     float tw = 0.64 + 0.36 * sin(uTime * 4.0 + aOffset * 640.0);
     gl_PointSize = clamp(aSize * (290.0 / max(1.0, -mv.z)) * (1.0 + head * 0.7) * uPixelRatio, 1.0, 30.0 * uPixelRatio);
     vColor = mix(aCol, vec3(1.0), head * 0.55) * uTint;
-    vAlpha = uFade * (0.62 + 0.38 * tw) * (0.7 + head * 0.6);
+    // 星屑尾迹只保留星火身后短短一段：远处的旧弧线会自然暗下去，
+    // 这样弹跳看起来是一颗会呼吸的流星，而不是一幅留在屏上的亮线画。
+    float tailVis = 1.0 - smoothstep(0.025, 0.235, max(0.0, uProgress - aOffset));
+    vAlpha = uFade * (0.62 + 0.38 * tw) * (0.7 + head * 0.6) * tailVis;
   }
 `;
 
@@ -745,21 +748,51 @@ export function createTreeScene(canvas, options = {}) {
     palette: [[0.72, 0.92, 1.0], [0.92, 0.98, 1.0], [0.58, 0.80, 1.0], [0.80, 1.0, 0.97], [0.85, 0.82, 1.0]]
   });
 
-  // ✦ NOEL 原创开场「星笔描愿」
-  // 第一幕：一颗星用金色星尘画出一枚五角星；
-  // 第二幕：星笔散作星环与星尘，盘旋降下，掠出一圈光的螺旋；
-  // 第三幕：金尘落地成松，实体圣诞树从星屑里显形。
-  const introStarPts = [];
-  const STAR_OUTER = 3.02, STAR_INNER = 1.25;
-  for (let k = 0; k < 10; k++) {
-    const a = -Math.PI / 2 + k * Math.PI / 5;
-    const rr = (k % 2 === 0 ? STAR_OUTER : STAR_INNER) * (1 - 0.018 * k / 10);
-    introStarPts.push(new THREE.Vector3(Math.cos(a) * rr, Math.sin(a) * rr * 0.84 + 0.44, 0.12 * Math.sin(k * 1.7)));
+  // ✦ NOEL 原创开场「星跃成林」
+  // 一枚星火像在无形的雪地上蹦跳：落下、弹起、再落下，每一脚都溅起
+  // 一圈星辉；它沿着夜色一路跳到右侧，再纵身跃回画面中央化作星种。
+  // 星种化作漫天星屑，星屑旋转着凝成原本那棵流光粒子圣诞树。
+  // （以下轨迹为归一化世界坐标，时间单位秒。）
+  const BOUNCE_START = 0.12, BOUNCE_END = 4.22, BOUNCE_GROUND = -1.55;
+  const BOUNCE_TIMES = [0.12, 0.86, 1.575, 2.272, 2.969, 3.646, 4.22];
+  const BOUNCE_GROUND_X = [-3.05, -1.55, -0.05, 1.50, 3.05];
+  const BOUNCE_ARCS = [0, 2.70, 2.95, 2.65, 3.00, 0];
+
+  function bounceAtTime(t, target = new THREE.Vector3()) {
+    const tt = clamp(t, BOUNCE_START, BOUNCE_END);
+    let i = 0;
+    while (i < BOUNCE_TIMES.length - 2 && tt > BOUNCE_TIMES[i + 1]) i++;
+    const a = BOUNCE_TIMES[i], b = BOUNCE_TIMES[i + 1];
+    const u = clamp((tt - a) / (b - a), 0, 1);
+    let x, y;
+    if (i === 0) {
+      // 从左上角轻轻坠下，第一脚落在左侧雪面
+      x = lerp(-4.05, -3.05, u);
+      y = lerp(3.25, BOUNCE_GROUND, u * u);
+    } else if (i <= 4) {
+      // 四次干脆的弹跳：横向匀速，高度是干净的抛物线
+      x = lerp(BOUNCE_GROUND_X[i - 1], BOUNCE_GROUND_X[i], u);
+      y = BOUNCE_GROUND + BOUNCE_ARCS[i] * Math.sin(Math.PI * u);
+    } else {
+      // 最后一跃：从最右端跳回树心上方，变成发光的星种
+      const e = u * u * (3 - 2 * u);
+      x = lerp(3.05, 0, e);
+      y = lerp(BOUNCE_GROUND, 2.65, u) + 1.30 * Math.sin(Math.PI * u);
+    }
+    return target.set(x, y, 0.12);
   }
-  const flightCurve = new THREE.CatmullRomCurve3(introStarPts, true, 'catmullrom', 0.32);
-  const flightTrail = buildTraceFromCurve(flightCurve, 2100, {
-    thickness: 0.048, size: 0.86,
-    palette: [[1.0, 0.95, 0.8], [1.0, 0.82, 0.5], [0.82, 0.95, 1.0], [0.68, 0.9, 1.0], [1.0, 0.9, 0.63]]
+
+  class BounceCurve extends THREE.Curve {
+    getPoint(u, target = new THREE.Vector3()) {
+      return bounceAtTime(BOUNCE_START + clamp(u, 0, 1) * (BOUNCE_END - BOUNCE_START), target);
+    }
+    // 星屑沿弹跳轨迹按时间均匀铺开：顶点处速度慢，光点自然更密
+    getPointAt(u, target = new THREE.Vector3()) { return this.getPoint(u, target); }
+  }
+  const flightCurve = new BounceCurve();
+  const flightTrail = buildTraceFromCurve(flightCurve, 2600, {
+    thickness: 0.043, size: 1.05,
+    palette: [[1.0, 0.96, 0.82], [1.0, 0.82, 0.47], [0.70, 0.94, 1.0], [0.84, 0.89, 1.0], [1.0, 0.90, 0.63], [0.74, 1.0, 0.94]]
   });
 
   const ascPts = [];
@@ -905,22 +938,32 @@ export function createTreeScene(canvas, options = {}) {
     device: 'desktop', touch: false, frame: null
   };
 
+  const BOUNCE_HITS = [
+    { t: 0.86, x: -3.05, colors: COLOR.gold.concat(COLOR.white, COLOR.ice) },
+    { t: 1.575, x: -1.55, colors: COLOR.white.concat(COLOR.teal, COLOR.gold) },
+    { t: 2.272, x: -0.05, colors: COLOR.ice.concat(COLOR.lilac, COLOR.white) },
+    { t: 2.969, x: 1.50, colors: COLOR.white.concat(COLOR.gold, COLOR.rose) },
+    { t: 3.646, x: 3.05, colors: COLOR.gold.concat(COLOR.white, COLOR.teal) }
+  ];
   const INTRO_BURSTS = [
-    { t: 0.12, x: 0, y: 3.0, z: 0.2, count: 90, speed: 0.85, colors: COLOR.gold.concat(COLOR.white), life: 0.9, gravity: 0.03, drag: 1.6, size: 0.16, ring: 0.0, spread: 0.06 },
-    { t: 2.30, x: 0, y: 0.38, z: 0.0, count: 1600, speed: 4.55, colors: COLOR.gold.concat(COLOR.white, COLOR.ice, COLOR.teal), life: 2.05, gravity: 0.42, drag: 1.18, size: 0.22, ring: 0.38, spread: 0.45 },
-    { t: 2.66, x: 0, y: 0.32, z: -0.1, count: 1100, speed: 3.5, colors: COLOR.lilac.concat(COLOR.teal, COLOR.gold), life: 1.95, gravity: 0.32, drag: 1.22, size: 0.19, ring: 0.5, spread: 0.38 },
-    { t: 3.10, x: -2.45, y: 1.15, z: -0.6, count: 500, speed: 2.0, colors: COLOR.gold, life: 1.65, gravity: 0.36, drag: 1.22, size: 0.18, ring: 0.25 },
-    { t: 3.44, x: 2.42, y: 0.95, z: -0.5, count: 500, speed: 2.15, colors: COLOR.teal, life: 1.7, gravity: 0.34, drag: 1.22, size: 0.18, ring: 0.25 },
-    { t: 4.22, x: -2.25, y: -0.55, z: -0.5, count: 420, speed: 1.78, colors: COLOR.lilac.concat(COLOR.white), life: 1.45, gravity: 0.34, drag: 1.25, size: 0.17, ring: 0.2 },
-    { t: 4.58, x: 2.15, y: -0.45, z: -0.4, count: 420, speed: 1.8, colors: COLOR.gold, life: 1.45, gravity: 0.32, drag: 1.25, size: 0.17, ring: 0.2 },
-    { t: 5.32, x: 0, y: TREE_BOTTOM + 0.16, z: 0.3, count: 560, speed: 1.65, colors: COLOR.gold.concat(COLOR.white), life: 1.7, gravity: 0.16, drag: 1.3, size: 0.18, ring: 0.55, spread: 0.35 },
-    { t: 6.58, x: 0, y: STAR_Y, z: 0.6, count: 380, speed: 1.55, colors: COLOR.gold.concat(COLOR.white, COLOR.teal), life: 1.5, gravity: 0.04, drag: 1.5, size: 0.19, ring: 0.16 }
+    { t: BOUNCE_START, x: -4.05, y: 3.25, z: 0.25, count: 70, speed: 0.72, colors: COLOR.white.concat(COLOR.gold), life: 0.8, gravity: 0.015, drag: 1.8, size: 0.15, ring: 0.05, spread: 0.03 },
+    ...BOUNCE_HITS.map((h, i) => ({
+      // 每一次落地都溅开一朵扁平的星环：像有弹性的星屑涟漪
+      t: h.t, x: h.x, y: BOUNCE_GROUND, z: 0.25 - i * 0.02, count: 230 + i * 35,
+      speed: 1.55 + i * 0.10, colors: h.colors, life: 1.12, gravity: 0.12, drag: 1.6,
+      size: 0.17, ring: 0.74, spread: 0.04
+    })),
+    { t: BOUNCE_END, x: 0, y: 2.65, z: 0.25, count: 1150, speed: 3.05, colors: COLOR.gold.concat(COLOR.white, COLOR.ice, COLOR.teal), life: 1.85, gravity: 0.10, drag: 1.32, size: 0.20, ring: 0.44, spread: 0.08 },
+    { t: 4.38, x: 0, y: 2.65, z: 0.1, count: 600, speed: 2.2, colors: COLOR.lilac.concat(COLOR.ice, COLOR.white), life: 1.8, gravity: 0.11, drag: 1.36, size: 0.18, ring: 0.68, spread: 0.05 },
+    { t: 5.32, x: 0, y: TREE_BOTTOM + 0.16, z: 0.3, count: 560, speed: 1.65, colors: COLOR.gold.concat(COLOR.white, COLOR.teal), life: 1.7, gravity: 0.16, drag: 1.3, size: 0.18, ring: 0.55, spread: 0.35 },
+    { t: 6.58, x: 0, y: STAR_Y, z: 0.6, count: 400, speed: 1.45, colors: COLOR.gold.concat(COLOR.white, COLOR.teal), life: 1.45, gravity: 0.04, drag: 1.5, size: 0.19, ring: 0.16 }
   ];
   const INTRO_FLASHES = [
-    { t: 0.10, x: 0, y: 3.0, z: 0.2, size: 2.6, r: 1.0, g: 0.9, b: 0.68, dur: 0.55 },
-    { t: 2.30, x: 0, y: 0.38, z: 0, size: 8.0, r: 1.0, g: 0.93, b: 0.78, dur: 0.65 },
-    { t: 3.12, x: 0, y: 0.15, z: 0, size: 10.5, r: 0.86, g: 0.96, b: 1.0, dur: 0.85 },
-    { t: 5.32, x: 0, y: TREE_BOTTOM + 0.4, z: 0.2, size: 6.5, r: 1.0, g: 0.86, b: 0.58, dur: 0.75 },
+    { t: BOUNCE_START, x: -4.05, y: 3.25, z: 0.2, size: 1.9, r: 0.93, g: 0.97, b: 1.0, dur: 0.38 },
+    ...BOUNCE_HITS.map((h, i) => ({ t: h.t, x: h.x, y: BOUNCE_GROUND, z: 0.15, size: 2.8, r: 1.0, g: 0.93 - i * 0.015, b: 0.72 + i * 0.04, dur: 0.25 })),
+    { t: BOUNCE_END, x: 0, y: 2.65, z: 0.2, size: 8.2, r: 1.0, g: 0.91, b: 0.68, dur: 0.62 },
+    { t: 4.38, x: 0, y: 2.65, z: 0.1, size: 5.0, r: 0.65, g: 0.92, b: 1.0, dur: 0.5 },
+    { t: 5.32, x: 0, y: TREE_BOTTOM + 0.4, z: 0.2, size: 5.8, r: 1.0, g: 0.86, b: 0.6, dur: 0.7 },
     { t: 6.58, x: 0, y: STAR_Y, z: 0.8, size: 3.8, r: 1.0, g: 0.9, b: 0.65, dur: 0.65 }
   ];
 
@@ -1060,13 +1103,14 @@ export function createTreeScene(canvas, options = {}) {
     const introT = s.introT;
     let assemble = 1, ribbonAlpha = 1;
     if (introT != null) {
-      // ── 星笔描愿 ────────────────────────────────────────────────
-      // ① 一颗星以星尘画出五角星；② 星笔碎成星环与光尘，盘旋落下并掠出光螺旋；
-      // ③ 金尘落到底部，松树从星屑与柔光中显出实体，灯带和相片随后就位。
-      const starDraw = clamp((introT - 0.10) / 2.10, 0, 1);
-      assemble = introT < 3.10 ? -1 : clamp((introT - 3.10) / 3.30, 0, 1);
+      // ── 星跃成林 ────────────────────────────────────────────────
+      // ① 一枚星火踩着无形的雪面蹦蹦跳跳，每一脚溅起星环与金尘；
+      // ② 最后一跃到画面中央，散成漫天星屑；
+      // ③ 星屑旋舞着凝成原本的流光粒子圣诞树，灯带、顶星、相片依次就位。
+      // 注意：开场始终收束到粒子树；实体松树只属于「松雪鎏金」。
+      assemble = introT < 4.08 ? -1 : clamp((introT - 4.08) / 3.00, 0, 1);
       assemble = assemble < 0 ? -1 : smooth(0, 1, assemble);
-      ribbonAlpha = smooth(5.05, 6.8, introT);
+      ribbonAlpha = smooth(5.55, 7.25, introT);
       if (s.introPrev < 0) s.introPrev = -0.001;
       for (const ev of INTRO_BURSTS) {
         if (s.introPrev < ev.t && introT >= ev.t) {
@@ -1084,30 +1128,41 @@ export function createTreeScene(canvas, options = {}) {
       heart.mat.uniforms.uProgress.value = 0;
       heart.mat.uniforms.uFade.value = 0;
 
-      // ① 星笔描出的五角星
-      flightTrail.mat.uniforms.uProgress.value = starDraw;
-      flightTrail.mat.uniforms.uFade.value = 1 - smooth(2.25, 3.05, introT);
-      flightTrail.pts.visible = introT >= 0.04 && introT < 3.05;
-      // ② 星笔碎开后的第二段星尘螺旋
-      const ascP = clamp((introT - 2.42) / 2.86, 0, 1);
-      ascTrail.mat.uniforms.uProgress.value = ascP;
-      ascTrail.mat.uniforms.uFade.value = 1 - smooth(5.28, 6.05, introT);
-      ascTrail.pts.visible = introT >= 2.38 && introT < 6.05;
+      // ① 弹跳星火的金色尾迹：随着小星一路向前，一点点被点亮
+      const bounceP = clamp((introT - BOUNCE_START) / (BOUNCE_END - BOUNCE_START), 0, 1);
+      flightTrail.mat.uniforms.uProgress.value = bounceP;
+      flightTrail.mat.uniforms.uFade.value = 1 - smooth(4.30, 5.68, introT);
+      flightTrail.pts.visible = introT >= BOUNCE_START && introT < 5.68;
+      // 旧的第二段星尘轨迹已经退役，不再绘制
+      ascTrail.mat.uniforms.uProgress.value = 0;
+      ascTrail.mat.uniforms.uFade.value = 0;
+      ascTrail.pts.visible = false;
 
-      // 亮星本体：先跟着星笔走完五角星，再沿螺旋落到树根。
-      const drawEnd = 2.32, ascStart = 2.48, ascEnd = 5.36;
-      if (starDraw > 0.005 && introT <= drawEnd) {
-        const pos = flightCurve.getPointAt(starDraw);
+      // ② 亮星本体：沿着弹跳曲线走，落地瞬间略微一缩再弹开；
+      //    到中央后稍作悬浮，随后升上树顶、融入大星。
+      if (introT >= BOUNCE_START && introT < 6.95) {
+        const pos = new THREE.Vector3();
+        let scale;
+        if (introT <= BOUNCE_END) {
+          bounceAtTime(introT, pos);
+          let impact = 0;
+          for (const h of BOUNCE_HITS) {
+            const d = (introT - h.t) / 0.070;
+            impact = Math.max(impact, Math.exp(-d * d));
+          }
+          // 平时 1 左右；落地时一闪、一胀，再顺势弹起
+          scale = 1.03 + 0.07 * Math.sin(time * 12) + 0.46 * impact;
+        } else {
+          const lift = smooth(5.52, 6.58, introT);
+          pos.set(0, 2.65 + 0.09 * Math.sin((introT - BOUNCE_END) * 2.8) + lift * (STAR_Y - 2.65), 0.14);
+          scale = (1.16 + 0.09 * Math.sin(time * 9)) * (1 - 0.55 * smooth(6.3, 6.95, introT));
+        }
+        const fadeOut = 1 - smooth(6.45, 6.95, introT);
         flightSprite.position.copy(pos);
         flightSprite.visible = true; flightCore.visible = true;
-        const pulseHead = 0.9 + 0.25 * Math.sin(time * 12);
-        flightSprite.scale.setScalar(1.0 + 0.35 * starDraw + 0.1 * pulseHead);
-      } else if (introT >= ascStart && introT < 5.96) {
-        const pos = ascCurve.getPointAt(ascP);
-        flightSprite.position.copy(pos);
-        flightSprite.visible = true; flightCore.visible = true;
-        const descendScale = (1.15 + 0.22 * Math.sin(Math.PI * ascP)) * (1 - 0.9 * smooth(5.42, 5.96, introT));
-        flightSprite.scale.setScalar(Math.max(0.06, descendScale * (0.96 + 0.08 * Math.sin(time * 12))));
+        flightSprite.scale.setScalar(Math.max(0.06, scale));
+        flightSprite.material.opacity = 0.95 * fadeOut;
+        flightCore.material.opacity = 0.90 * fadeOut;
       } else {
         flightSprite.visible = false; flightCore.visible = false;
       }
@@ -1118,13 +1173,12 @@ export function createTreeScene(canvas, options = {}) {
       if (flightSprite.visible) { flightSprite.visible = false; flightCore.visible = false; }
     }
     treeUniforms.uAssemble.value = introT == null ? 1 : (assemble < 0 ? -1 : assemble);
-    // Let the physical pine take over as the ice tree gathers: particles
-    // condense into a real tree during the intro, and compact mode shows
-    // only the evergreen. Opening the hand fades it back into light.
+    // 只有「松雪鎏金」才会让实体松树登场；玫瑰星河与极光烟花保持
+    // 原本的流光粒子树。开场期间 evergreen 的目标强度为 0，不抢戏。
     if (evergreen) evergreen.update(time, dt, s);
     const solid = evergreen ? evergreen.strength : 0;
     if (introT == null) ribbonAlpha = s.mode === 'greeting' ? 1 : smooth(0.02, 0.45, s.expansion);
-    // 松雪鎏金里，暖金丝带会一直缠绕在实体松树上（其他画风里实体树会让位于光带）。
+    // 松雪鎏金里，暖金丝带会一直缠绕在实体松树上；粒子主题用原来的光带。
     const keepRibbon = s.theme === 'pine' && introT == null && s.mode !== 'greeting';
     ribbonUniforms.uRibbonAlpha.value = keepRibbon ? 1 : ribbonAlpha * (1 - smooth(0.0, 0.6, solid) * (introT == null ? 1 : 0.25));
 

@@ -735,7 +735,7 @@ kbd {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   ✦ 三画风 · 星笔描愿
+   ✦ 三画风 · 星跃成林
    aurora · 极光烟花   rose · 玫瑰星河   pine · 松雪鎏金
    ═══════════════════════════════════════════════════════════════════════ */
 
@@ -773,7 +773,7 @@ html[data-theme="aurora"] .theme-switch button[data-theme="aurora"].active {
 .theme-lead .t-aurora { color: #b9efff; }
 .theme-lead .t-pine { color: #ffda94; }
 
-/* 开场章节小语（随「星笔描愿」三幕淡入淡出） */
+/* 开场章节小语（随「星跃成林」三幕淡入淡出） */
 .intro-whisper {
   position: fixed; left: 50%; bottom: clamp(70px, 8.6vh, 96px); z-index: 6;
   transform: translate(-50%, 8px); opacity: 0; pointer-events: none;
